@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+
+<html lang="id">
+
+<head>
+
+<meta charset="UTF-8" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<title>vart studio – Chess Platform</title>
+
+
+
+<!-- Google Fonts -->
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+
+
+<!-- chessboard.js CSS -->
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css" />
+
+
+
+<!-- Main stylesheet -->
+
+<link rel="stylesheet" href="style.css" />
+
+</head>
+
+<body class="theme-dark">
+
+<!-- ═══════════════════════════════════════════════
+PAGE PRELOADER ANIMATION (GRAPHIC HERO LOADER)
+═══════════════════════════════════════════════ -->
+<div id="page-loader" class="page-loader" aria-hidden="true">
+  <div class="loader-radial-rays"></div>
+  <div class="loader-inner">
+    <svg class="loader-emblem-svg" viewBox="0 0 180 180" width="140" height="140">
+      <defs>
+        <linearGradient id="ldGold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ffe082"/>
+          <stop offset="50%" stop-color="#d4af37"/>
+          <stop offset="100%" stop-color="#81b64c"/>
+        </linearGradient>
+        <radialGradient id="ldGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(129,182,76,0.45)"/>
+          <stop offset="100%" stop-color="rgba(129,182,76,0)"/>
+        </radialGradient>
+      </defs>
+      <circle cx="90" cy="90" r="82" fill="url(#ldGlow)"/>
+      <circle cx="90" cy="90" r="66" fill="none" stroke="url(#ldGold)" stroke-width="1.5" stroke-dasharray="6 6" class="loader-orbit"/>
+      <polygon points="90,26 146,90 90,154 34,90" fill="rgba(255,255,255,0.03)" stroke="rgba(255,215,100,0.35)" stroke-width="1.2"/>
+      <!-- Stylized Crowned King Silhouette -->
+      <path d="M90 38v14M83 45h14M74 68c0-8 7-13 16-13s16 5 16 13c0 6-4 11-8 14v8H82v-8c-4-3-8-8-8-14z" fill="url(#ldGold)" stroke="#1b1915" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M62 94c0-8 9-14 18-11 4 1 7 4 10 8 3-4 6-7 10-8 9-3 18 3 18 11 0 10-7 18-13 23H75c-6-5-13-13-13-23z" fill="url(#ldGold)" stroke="#1b1915" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="66" y="120" width="48" height="9" rx="3" fill="url(#ldGold)" stroke="#1b1915" stroke-width="2"/>
+    </svg>
+    <div class="loader-brand">vart <span>studio</span></div>
+    <div class="loader-bar-track"><div class="loader-bar-fill"></div></div>
+    <div class="loader-sub">Memasuki Arena Taktik &amp; Strategi...</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+WELCOME HERO OVERLAY ("Jadilah Raja Catur" + Killer Graphic)
+═══════════════════════════════════════════════ -->
+<div id="welcome-overlay" class="welcome-overlay" role="dialog" aria-modal="true" aria-label="Selamat Datang di vart studio">
+  <div class="welcome-bg-grid" aria-hidden="true"></div>
+  <div class="welcome-glow" aria-hidden="true"></div>
+  <div class="welcome-floaters" aria-hidden="true">
+    <span class="floater f1">&#9812;</span>
+    <span class="floater f2">&#9813;</span>
+    <span class="floater f3">&#9816;</span>
+    <span class="floater f4">&#9820;</span>
+    <span class="floater f5">&#9821;</span>
+    <span class="floater f6">&#9823;</span>
+  </div>
+  <div class="welcome-card welcome-card-hero">
+    <div class="welcome-hero-grid">
+      <div class="welcome-hero-copy">
+        <div class="welcome-pill">&#9812; Selamat Datang di vart studio</div>
+        <h1 class="welcome-title">JADILAH <span class="welcome-gold">RAJA CATUR</span></h1>
+        <p class="welcome-subtitle">
+          Baru mengenal catur atau ingin menembus level master? Pelajari gerak dasar bidak, asah insting dengan ribuan teka-teki, dan bedah setiap langkahmu.
+        </p>
+
+        <!-- Pengenalan Bidak Interaktif untuk Pemula -->
+        <div class="beginner-intro-box">
+          <div class="beginner-intro-title">Kenali Gerak Bidak Catur (Klik untuk melihat cara melangkah):</div>
+          <div class="beginner-pieces-row">
+            <button type="button" class="beginner-piece-btn active" data-piece-info="king">&#9812; Raja</button>
+            <button type="button" class="beginner-piece-btn" data-piece-info="queen">&#9813; Ratu</button>
+            <button type="button" class="beginner-piece-btn" data-piece-info="rook">&#9814; Benteng</button>
+            <button type="button" class="beginner-piece-btn" data-piece-info="bishop">&#9815; Gajah</button>
+            <button type="button" class="beginner-piece-btn" data-piece-info="knight">&#9816; Kuda</button>
+            <button type="button" class="beginner-piece-btn" data-piece-info="pawn">&#9817; Pion</button>
+          </div>
+          <div id="beginner-piece-desc" class="beginner-piece-desc">
+            <strong>Raja (King):</strong> Bidak terpenting! Bergerak 1 petak ke segala arah. Jika Raja terancam dan tak bisa menghindar, permainan berakhir (Skakmat).
+          </div>
+        </div>
+
+        <div class="welcome-actions">
+          <button type="button" class="welcome-cta" id="welcome-start-btn">&#9812; Mulai Bermain</button>
+        </div>
+        <div class="welcome-quick-modes">
+          <button type="button" class="welcome-mode-btn" data-welcome-mode="puzzles">&#9823; Teka-Teki</button>
+          <button type="button" class="welcome-mode-btn" data-welcome-mode="review">&#9889; Ulasan Game</button>
+          <button type="button" class="welcome-mode-btn" data-welcome-mode="trainer">&#129302; Lawan Pelatih</button>
+          <button type="button" class="welcome-mode-btn" data-welcome-mode="openings">&#128214; Belajar Opening</button>
+        </div>
+      </div>
+
+      <!-- Killer Graphic Illustration -->
+      <div class="welcome-hero-art" aria-hidden="true">
+        <svg viewBox="0 0 340 380" class="welcome-art-svg">
+          <defs>
+            <linearGradient id="heroGold" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fff0a8"/>
+              <stop offset="50%" stop-color="#e2b44b"/>
+              <stop offset="100%" stop-color="#9e6f18"/>
+            </linearGradient>
+            <linearGradient id="heroEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#b4e87e"/>
+              <stop offset="100%" stop-color="#4e7d24"/>
+            </linearGradient>
+            <radialGradient id="heroSpotlight" cx="50%" cy="42%" r="52%">
+              <stop offset="0%" stop-color="rgba(245,208,97,0.34)"/>
+              <stop offset="55%" stop-color="rgba(129,182,76,0.14)"/>
+              <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+            </radialGradient>
+          </defs>
+          <ellipse cx="170" cy="175" rx="155" ry="155" fill="url(#heroSpotlight)"/>
+          <!-- Isometric 3D Chessboard Base -->
+          <g transform="translate(170, 275)">
+            <polygon points="0,-58 130,0 0,58 -130,0" fill="#2c241c" stroke="#d4af37" stroke-width="1.5"/>
+            <polygon points="0,-46 105,0 0,46 -105,0" fill="#7a5233"/>
+            <polygon points="0,-46 52,-23 0,0 -52,-23" fill="#c9a679"/>
+            <polygon points="0,0 52,23 0,46 -52,23" fill="#c9a679"/>
+            <polygon points="-105,0 -52,-23 0,0 -52,23" fill="#543620"/>
+            <polygon points="105,0 52,-23 0,0 52,23" fill="#543620"/>
+            <polygon points="-130,0 0,58 0,72 -130,14" fill="#1b1611"/>
+            <polygon points="130,0 0,58 0,72 130,14" fill="#272019"/>
+          </g>
+          <!-- Glowing Knight (Left) -->
+          <g transform="translate(56, 175) scale(0.88)" opacity="0.92">
+            <path d="M35 12c14 0 28 10 31 32 2 14-2 28-5 42H12c0-10 6-16 13-22 5-4 10-7 10-13-4 2-11 4-16 3-4-2-6-5-4-9 3-7 9-14 14-19l-5-10 7 4c2-5 4-8 4-8z" fill="url(#heroEmerald)" stroke="#131c0a" stroke-width="2.5"/>
+            <rect x="10" y="88" width="52" height="10" rx="3" fill="url(#heroEmerald)" stroke="#131c0a" stroke-width="2.5"/>
+          </g>
+          <!-- Glowing Queen (Right) -->
+          <g transform="translate(215, 165) scale(0.85)" opacity="0.92">
+            <circle cx="14" cy="24" r="4" fill="#f5d061"/><circle cx="32" cy="14" r="4" fill="#f5d061"/><circle cx="52" cy="24" r="4" fill="#f5d061"/>
+            <path d="M14 30l10 26 8-34 8 34 10-26-7 42H21l-7-42z" fill="#3a3d45" stroke="#d4af37" stroke-width="2.2"/>
+            <rect x="17" y="74" width="32" height="10" rx="3" fill="#282b31" stroke="#d4af37" stroke-width="2.2"/>
+          </g>
+          <!-- Hero Golden King Centerpiece -->
+          <g transform="translate(105, 58) scale(1.42)" class="hero-king-float">
+            <path d="M45 6v14M38 13h14" stroke="url(#heroGold)" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M29 36c0-9 7-14 16-14s16 5 16 14c0 6-4 11-8 14v8H37v-8c-4-3-8-8-8-14z" fill="url(#heroGold)" stroke="#241a06" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M18 66c0-9 9-15 18-11 4 1 7 4 9 8 2-4 5-7 9-8 9-4 18 2 18 11 0 11-7 19-13 24H31c-6-5-13-13-13-24z" fill="url(#heroGold)" stroke="#241a06" stroke-width="2.2" stroke-linejoin="round"/>
+            <rect x="22" y="92" width="46" height="10" rx="3" fill="url(#heroGold)" stroke="#241a06" stroke-width="2.2"/>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Interactive Piece Showcase Stage (muncul halus saat salah satu bidak dipilih) -->
+      <div id="welcome-piece-stage" class="welcome-piece-stage" aria-live="polite">
+        <div class="wp-stage-header">
+          <div class="wp-piece-identity">
+            <img id="wp-piece-thumb" src="" alt="" class="wp-piece-thumb" />
+            <div>
+              <div id="wp-piece-name" class="wp-piece-name">Raja (King)</div>
+              <div id="wp-piece-value" class="wp-piece-value">Bidak Utama • Tak Ternilai</div>
+            </div>
+          </div>
+          <div class="wp-stage-tabs">
+            <button type="button" id="wp-mode-demo" class="wp-tab-btn active">&#9654; Contoh Animasi</button>
+            <button type="button" id="wp-mode-play" class="wp-tab-btn">&#127918; Coba Mainkan</button>
+            <button type="button" id="wp-close-stage" class="wp-close-btn" title="Tutup Peragaan">&times;</button>
+          </div>
+        </div>
+
+        <div class="wp-board-wrap">
+          <div id="wp-mini-board" class="wp-mini-board" role="grid" aria-label="Papan peragaan gerak bidak"></div>
+          <div id="wp-promo-picker" class="wp-promo-picker hidden" role="dialog" aria-label="Pilih Promosi Pion">
+            <div class="wp-promo-title">Pilih Promosi Pion!</div>
+            <div class="wp-promo-choices">
+              <button type="button" class="wp-promo-btn" data-wp-promo="queen" title="Ratu">
+                <img src="https://cdn.jsdelivr.net/gh/oakmac/chessboardjs@v1.0.0/website/img/chesspieces/wikipedia/wQ.png" alt="Ratu" />
+                <span>Ratu</span>
+              </button>
+              <button type="button" class="wp-promo-btn" data-wp-promo="rook" title="Benteng">
+                <img src="https://cdn.jsdelivr.net/gh/oakmac/chessboardjs@v1.0.0/website/img/chesspieces/wikipedia/wR.png" alt="Benteng" />
+                <span>Benteng</span>
+              </button>
+              <button type="button" class="wp-promo-btn" data-wp-promo="bishop" title="Gajah">
+                <img src="https://cdn.jsdelivr.net/gh/oakmac/chessboardjs@v1.0.0/website/img/chesspieces/wikipedia/wB.png" alt="Gajah" />
+                <span>Gajah</span>
+              </button>
+              <button type="button" class="wp-promo-btn" data-wp-promo="knight" title="Kuda">
+                <img src="https://cdn.jsdelivr.net/gh/oakmac/chessboardjs@v1.0.0/website/img/chesspieces/wikipedia/wN.png" alt="Kuda" />
+                <span>Kuda</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="wp-stage-footer">
+          <div id="wp-stage-caption" class="wp-stage-caption">Mengamati pola gerak bidak…</div>
+          <div class="wp-stage-actions">
+            <span id="wp-score-pill" class="wp-score-pill hidden">Target: <strong id="wp-score-val">0</strong></span>
+            <button type="button" id="wp-reset-btn" class="wp-reset-btn">&#8635; Ulangi</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+
+APP ROOT – 3-column grid
+
+═══════════════════════════════════════════════ -->
+
+<div id="app">
+
+
+
+<!-- ══════════════════════════════════════
+
+LEFT NAV (220 px)
+
+══════════════════════════════════════ -->
+
+<nav id="left-nav">
+
+
+
+<!-- Logo -->
+
+<div class="logo-area">
+
+<!-- 32×32 checkerboard background + queen overlay -->
+
+<svg width="36" height="36" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" class="logo-svg">
+
+<!-- 4×4 checkerboard using 9px cells -->
+
+<rect x="0" y="0" width="9" height="9" fill="#fff"/>
+
+<rect x="9" y="0" width="9" height="9" fill="#222"/>
+
+<rect x="18" y="0" width="9" height="9" fill="#fff"/>
+
+<rect x="27" y="0" width="9" height="9" fill="#222"/>
+
+<rect x="0" y="9" width="9" height="9" fill="#222"/>
+
+<rect x="9" y="9" width="9" height="9" fill="#fff"/>
+
+<rect x="18" y="9" width="9" height="9" fill="#222"/>
+
+<rect x="27" y="9" width="9" height="9" fill="#fff"/>
+
+<rect x="0" y="18" width="9" height="9" fill="#fff"/>
+
+<rect x="9" y="18" width="9" height="9" fill="#222"/>
+
+<rect x="18" y="18" width="9" height="9" fill="#fff"/>
+
+<rect x="27" y="18" width="9" height="9" fill="#222"/>
+
+<rect x="0" y="27" width="9" height="9" fill="#222"/>
+
+<rect x="9" y="27" width="9" height="9" fill="#fff"/>
+
+<rect x="18" y="27" width="9" height="9" fill="#222"/>
+
+<rect x="27" y="27" width="9" height="9" fill="#fff"/>
+
+<!-- Queen symbol centered -->
+
+<text x="18" y="26" text-anchor="middle" font-size="22" fill="#81b64c" font-family="serif">&#x265B;</text>
+
+</svg>
+
+<div class="logo-text">
+
+<span class="logo-vart">vart</span>
+
+<span class="logo-studio">studio</span>
+
+</div>
+
+</div><!-- /.logo-area -->
+
+
+
+<!-- Nav Items -->
+
+<ul class="nav-items">
+
+<li>
+
+<button class="nav-btn active" data-mode="puzzles">
+
+<span class="nav-icon">&#9823;</span>
+
+<span class="nav-label">Teka-Teki</span>
+
+</button>
+
+</li>
+
+<li>
+
+<button class="nav-btn" data-mode="review">
+
+<span class="nav-icon">&#9889;</span>
+
+<span class="nav-label">Ulasan Game</span>
+
+</button>
+
+</li>
+
+<li>
+
+<button class="nav-btn" data-mode="trainer">
+
+<span class="nav-icon">&#129302;</span>
+
+<span class="nav-label">Lawan Pelatih</span>
+
+</button>
+
+</li>
+
+<li>
+
+<button class="nav-btn" data-mode="openings">
+
+<span class="nav-icon">&#128214;</span>
+
+<span class="nav-label">Belajar Opening</span>
+
+</button>
+
+</li>
+
+</ul><!-- /.nav-items -->
+
+
+
+<!-- Footer / Settings -->
+
+<div class="nav-footer">
+
+<button class="btn-icon settings-btn" id="open-settings" title="Pengaturan">
+
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+
+<circle cx="12" cy="12" r="3"/>
+
+<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+
+</svg>
+
+<span>Pengaturan</span>
+
+</button>
+
+</div><!-- /.nav-footer -->
+
+
+
+</nav><!-- /#left-nav -->
+
+
+
+<!-- ══════════════════════════════════════
+
+BOARD AREA (center, flex-grow)
+
+══════════════════════════════════════ -->
+
+<main id="board-area">
+
+
+
+<!-- Hamburger (mobile) -->
+
+<button class="hamburger" id="hamburger-btn" aria-label="Toggle menu">
+
+<span></span><span></span><span></span>
+
+</button>
+
+
+
+<!-- Eval bar + Board stage wrapper -->
+
+<div id="board-frame">
+
+
+
+<!-- Eval bar -->
+
+<div id="eval-bar" title="Engine evaluation">
+
+<div id="eval-fill"></div>
+
+<div id="eval-label-top" class="eval-label">+0.0</div>
+
+<div id="eval-label-bot" class="eval-label"></div>
+
+</div>
+
+
+
+<!-- Board stage -->
+
+<div id="board-stage" class="board-green">
+
+<!-- Calc mode banner -->
+
+<div class="calc-banner" id="calc-banner">
+
+&#128290; Mode Kalkulasi Aktif &#8212; langkah tidak mempengaruhi riwayat utama
+
+</div>
+
+
+
+<!-- chessboard.js mounts here -->
+
+<div id="chessboard"></div>
+
+
+
+<!-- Arrow SVG overlay -->
+
+<svg id="arrow-overlay" xmlns="http://www.w3.org/2000/svg">
+
+<defs>
+
+<marker id="arrowhead-green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+
+<polygon points="0 0, 6 3, 0 6" fill="#81b64c" opacity="0.85"/>
+
+</marker>
+
+<marker id="arrowhead-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+
+<polygon points="0 0, 6 3, 0 6" fill="#e6a817" opacity="0.85"/>
+
+</marker>
+
+<marker id="arrowhead-sky" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+
+<polygon points="0 0, 6 3, 0 6" fill="#56a4c4" opacity="0.85"/>
+
+</marker>
+
+</defs>
+
+</svg>
+
+
+
+<!-- Promotion modal (absolute inside board-stage) -->
+
+<div id="promotion-modal" class="hidden">
+
+<div class="promotion-title">Promosikan Pion</div>
+
+<div class="promotion-choices">
+
+<button class="promo-btn" data-piece="q" title="Ratu">&#9819;</button>
+
+<button class="promo-btn" data-piece="r" title="Benteng">&#9820;</button>
+
+<button class="promo-btn" data-piece="b" title="Gajah">&#9821;</button>
+
+<button class="promo-btn" data-piece="n" title="Kuda">&#9822;</button>
+
+</div>
+
+</div>
+
+<!-- Post-Game Result & Analysis Modal (Lawan Pelatih) -->
+<div id="trainer-gameover-modal" class="trainer-gameover-modal hidden" role="dialog" aria-modal="true" aria-labelledby="trainer-go-title">
+  <button type="button" id="trainer-go-close" class="tgo-close-btn" title="Tutup">&times;</button>
+  <div class="tgo-header">
+    <div class="tgo-title-row">
+      <span id="trainer-go-trophy" class="tgo-trophy">&#127942;</span>
+      <h2 id="trainer-go-title" class="tgo-title">Anda menang!</h2>
+    </div>
+    <div id="trainer-go-subtitle" class="tgo-subtitle">Dengan Skakmat</div>
+  </div>
+
+  <div class="tgo-coach-row">
+    <div class="tgo-coach-avatar" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="52" height="52">
+        <rect width="64" height="64" rx="10" fill="#2d333b"/>
+        <circle cx="32" cy="24" r="12" fill="#e5b899"/>
+        <path d="M20 22c0-8 5-13 12-13s12 5 12 13c-3-4-7-6-12-6s-9 2-12 6z" fill="#4b3526"/>
+        <rect x="22" y="21" width="8" height="5" rx="1.5" fill="none" stroke="#222" stroke-width="1.6"/>
+        <rect x="34" y="21" width="8" height="5" rx="1.5" fill="none" stroke="#222" stroke-width="1.6"/>
+        <line x1="30" y1="23" x2="34" y2="23" stroke="#222" stroke-width="1.5"/>
+        <path d="M22 27c2 6 6 9 10 9s8-3 10-9c-3 2-6 3-10 3s-7-1-10-3z" fill="#4b3526"/>
+        <path d="M12 64c2-14 9-21 20-21s18 7 20 21z" fill="#3a5261"/>
+        <polygon points="32,43 26,48 32,54 38,48" fill="#f3f3f3"/>
+      </svg>
+    </div>
+    <div id="trainer-go-coach-msg" class="tgo-bubble">
+      Anda telah menuntaskan permainan dengan langkah kunci! Mari kita tinjau kembali permainan dan lihat langkah terbaik Anda.
+    </div>
+  </div>
+
+  <div class="tgo-stats-grid" id="trainer-go-stats">
+    <div class="tgo-stat-card">
+      <div class="tgo-stat-top">
+        <span class="tgo-badge tgo-badge-good">!</span>
+        <span id="tgo-stat-good" class="tgo-stat-num">0</span>
+      </div>
+      <div class="tgo-stat-label">Bagus</div>
+    </div>
+    <div class="tgo-stat-card">
+      <div class="tgo-stat-top">
+        <span class="tgo-badge tgo-badge-best">&#9733;</span>
+        <span id="tgo-stat-best" class="tgo-stat-num">0</span>
+      </div>
+      <div class="tgo-stat-label">Terbaik</div>
+    </div>
+    <div class="tgo-stat-card">
+      <div class="tgo-stat-top">
+        <span class="tgo-badge tgo-badge-great">&#128077;</span>
+        <span id="tgo-stat-great" class="tgo-stat-num">0</span>
+      </div>
+      <div class="tgo-stat-label">Sangat Baik</div>
+    </div>
+  </div>
+
+  <div id="trainer-go-accuracy" class="tgo-accuracy-line">Akurasi Anda: —</div>
+
+  <button type="button" id="trainer-go-review-btn" class="tgo-review-btn">&#9733; Ulasan Permainan</button>
+  <div class="tgo-sec-row">
+    <button type="button" id="trainer-go-new-btn" class="tgo-sec-btn">Game Baru</button>
+    <button type="button" id="trainer-go-rematch-btn" class="tgo-sec-btn">Tanding Ulang</button>
+  </div>
+</div>
+
+</div><!-- /#board-stage -->
+
+
+
+</div><!-- /#board-frame -->
+
+
+
+<!-- Board Navigation (review mode) -->
+
+<div id="board-nav" class="hidden">
+
+<button class="btn-icon nav-ctrl" id="nav-start" title="Awal">|&#9664;</button>
+
+<button class="btn-icon nav-ctrl" id="nav-prev-2" title="Mundur 2 Langkah">&#171;</button>
+
+<button class="btn-icon nav-ctrl" id="nav-prev" title="Sebelumnya (Panah Kiri)">&#9664;</button>
+
+<button class="btn-icon nav-ctrl" id="review-autoplay-btn" title="Putar Otomatis">&#9654; Putar</button>
+
+<button class="btn-icon nav-ctrl" id="nav-next" title="Berikutnya (Panah Kanan)">&#9654;</button>
+
+<button class="btn-icon nav-ctrl" id="nav-next-2" title="Maju 2 Langkah Sekaligus">&#187;</button>
+
+<button class="btn-icon nav-ctrl" id="nav-end" title="Akhir">&#9654;|</button>
+
+<button class="btn-secondary" id="review-double-step-btn" title="Auto jalan 2 kali sekaligus (Putih &amp; Hitam)">2&#215;</button>
+
+<button class="btn-secondary" id="flip-btn">&#128260; Balik Papan</button>
+
+<button class="btn-secondary" id="calc-toggle-nav">&#128290; Kalkulasi</button>
+
+</div><!-- /#board-nav -->
+
+
+
+<!-- Board status strip -->
+
+<div id="board-status">
+
+<span id="status-text">Memuat puzzle&#8230;</span>
+
+</div>
+
+
+
+</main><!-- /#board-area -->
+
+
+
+<!-- ══════════════════════════════════════
+
+RIGHT PANEL (320 px)
+
+══════════════════════════════════════ -->
+
+<aside id="right-panel">
+
+
+
+<!-- ─── PUZZLES PANEL ─── -->
+
+<section id="panel-puzzles" class="mode-panel">
+
+<!-- Actions Card -->
+
+<div class="card" id="puzzle-actions-card">
+
+<div class="card-header">
+
+<span class="card-title">Aksi</span>
+
+</div>
+
+<div class="action-row">
+
+<button class="btn-secondary" id="hint-btn">&#128161; Petunjuk</button>
+
+<button class="btn-secondary" id="retry-btn">&#8617; Ulangi</button>
+
+<button class="btn-primary" id="next-puzzle-btn">Puzzle Selanjutnya &#8594;</button>
+
+</div>
+
+</div>
+
+
+
+<!-- Move History -->
+
+<div class="card" id="puzzle-moves-card">
+
+<div class="card-header">
+
+<span class="card-title">Riwayat Langkah</span>
+
+</div>
+
+<div id="puzzle-move-history" class="move-chip-list"></div>
+
+</div>
+
+</section><!-- /#panel-puzzles -->
+
+
+
+<!-- ─── REVIEW PANEL ─── -->
+
+<section id="panel-review" class="mode-panel hidden">
+
+
+
+<!-- PGN Input Card -->
+
+<div class="card" id="pgn-input-card">
+
+<div class="card-header">
+
+<span class="card-title">PGN / Partai</span>
+
+<span class="engine-badge" id="engine-badge">Analisis Lokal</span>
+
+</div>
+
+<textarea id="pgn-textarea" class="pgn-textarea" placeholder="Tempel PGN di sini&#8230;" rows="5"></textarea>
+
+<div class="pgn-btn-row">
+
+<button class="btn-secondary" id="load-sample-btn">Muat Contoh</button>
+
+<button class="btn-primary" id="analyze-btn">&#128269; Analisis</button>
+
+</div>
+
+<div class="progress-track" id="analysis-progress-track" style="display:none">
+
+<div class="progress-bar-inner" id="analysis-progress" style="width:0%"></div>
+
+</div>
+
+</div>
+
+
+
+<!-- Summary Card (Tampilan Ringkasan Ala Chess.com) -->
+<div class="card review-summary-card" id="review-summary-card">
+  <div class="card-header">
+    <span class="card-title">&#128269; Ulasan Permainan</span>
+    <button type="button" class="btn-secondary btn-sm hidden" id="review-toggle-steps-btn">Lihat Langkah</button>
+  </div>
+
+  <!-- Coach Bubble -->
+  <div class="coach-bubble-row">
+    <div class="coach-avatar cat-narrator-avatar" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="46" height="46" class="cat-svg">
+        <circle cx="32" cy="32" r="30" fill="#2d261d" stroke="#d4af37" stroke-width="1.5"/>
+        <g class="cat-head" style="transform-origin:32px 34px;">
+          <polygon class="cat-ear-l" points="16,28 14,12 27,21" fill="#f2ad57" stroke="#2d2217" stroke-width="2" stroke-linejoin="round"/>
+          <polygon points="18,26 17,16 25,22" fill="#f7b2b7"/>
+          <polygon class="cat-ear-r" points="48,28 50,12 37,21" fill="#f2ad57" stroke="#2d2217" stroke-width="2" stroke-linejoin="round"/>
+          <polygon points="46,26 47,16 39,22" fill="#f7b2b7"/>
+          <ellipse cx="32" cy="34" rx="16" ry="13" fill="#f6bc6e" stroke="#2d2217" stroke-width="2"/>
+          <g class="cat-eyes" style="transform-origin:32px 33px;">
+            <circle cx="26" cy="33" r="2.6" fill="#231c15"/>
+            <circle cx="25.2" cy="32" r="0.9" fill="#fff"/>
+            <circle cx="38" cy="33" r="2.6" fill="#231c15"/>
+            <circle cx="37.2" cy="32" r="0.9" fill="#fff"/>
+          </g>
+          <polygon points="32,37 29.8,35 34.2,35" fill="#e57373"/>
+          <path d="M29 39 Q30.5 41 32 38.5 Q33.5 41 35 39" fill="none" stroke="#2d2217" stroke-width="1.5" stroke-linecap="round"/>
+        </g>
+      </svg>
+    </div>
+    <div class="coach-speech-bubble" id="review-summary-coach">
+      Muat contoh partai atau tempel PGN, lalu klik <strong>Analisis</strong> untuk melihat ulasan lengkap!
+    </div>
+  </div>
+
+  <!-- Evaluation Sparkline -->
+  <div id="review-sparkline" class="review-sparkline-box"></div>
+
+  <!-- Players & Accuracy -->
+  <div class="players-acc-grid">
+    <div class="player-acc-col">
+      <div class="player-acc-name" id="review-white-name">Putih</div>
+      <div class="player-acc-avatar white-av">&#9817;</div>
+      <div class="accuracy-pill white-pill" id="white-accuracy">&#8212;</div>
+    </div>
+    <div class="player-acc-mid">
+      <div class="acc-mid-label">Pemain</div>
+      <div class="acc-mid-label" style="margin-top:24px;">Akurasi</div>
+    </div>
+    <div class="player-acc-col">
+      <div class="player-acc-name" id="review-black-name">Hitam</div>
+      <div class="player-acc-avatar black-av">&#9823;</div>
+      <div class="accuracy-pill black-pill" id="black-accuracy">&#8212;</div>
+    </div>
+  </div>
+
+  <!-- 10-Row Classification Table -->
+  <div class="cls-table">
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-brilliant">0</span><span class="cls-mid"><span class="cls-icon" style="background:#1baca6">!!</span> Brilian</span><span class="cls-b" id="cnt-b-brilliant">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-great">0</span><span class="cls-mid"><span class="cls-icon" style="background:#5c8bb0">!</span> Bagus</span><span class="cls-b" id="cnt-b-great">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-book">0</span><span class="cls-mid"><span class="cls-icon" style="background:#a88865">&#128214;</span> Buku</span><span class="cls-b" id="cnt-b-book">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-best">0</span><span class="cls-mid"><span class="cls-icon" style="background:#81b64c">&#9733;</span> Terbaik</span><span class="cls-b" id="cnt-b-best">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-excellent">0</span><span class="cls-mid"><span class="cls-icon" style="background:#96bc4b">&#128077;</span> Sangat Baik</span><span class="cls-b" id="cnt-b-excellent">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-good">0</span><span class="cls-mid"><span class="cls-icon" style="background:#8ea85b">&#10003;</span> Baik</span><span class="cls-b" id="cnt-b-good">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-inaccuracy">0</span><span class="cls-mid"><span class="cls-icon" style="background:#f0c15c;color:#1e1e1c">?!</span> Tidak Akurat</span><span class="cls-b" id="cnt-b-inaccuracy">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-mistake">0</span><span class="cls-mid"><span class="cls-icon" style="background:#e69d1b;color:#1e1e1c">?</span> Kesalahan</span><span class="cls-b" id="cnt-b-mistake">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-miss">0</span><span class="cls-mid"><span class="cls-icon" style="background:#ff7769">&#215;</span> Terlewat</span><span class="cls-b" id="cnt-b-miss">0</span></div>
+    <div class="cls-table-row"><span class="cls-w" id="cnt-w-blunder">0</span><span class="cls-mid"><span class="cls-icon" style="background:#ca3431">??</span> Blunder</span><span class="cls-b" id="cnt-b-blunder">0</span></div>
+  </div>
+
+  <!-- Estimated Game Rating -->
+  <div class="est-rating-row">
+    <span>Rating Permainan</span>
+    <span class="est-pill white-pill" id="est-rating-white">&#8212;</span>
+    <span class="est-pill black-pill" id="est-rating-black">&#8212;</span>
+  </div>
+
+  <button type="button" class="btn-primary start-review-cta" id="start-review-btn">Mulai Ulasan</button>
+</div>
+
+<!-- Step-by-Step Review View -->
+<div id="review-steps-wrap" class="review-steps-wrap hidden">
+  <div class="card">
+    <div class="card-header" style="margin-bottom:8px;">
+      <button type="button" class="btn-secondary btn-sm" id="back-to-summary-btn">&#8592; Ringkasan</button>
+      <span class="card-title">Detail Langkah</span>
+    </div>
+
+    <div class="coach-bubble-row">
+      <div class="coach-avatar cat-narrator-avatar" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="44" height="44" class="cat-svg">
+          <circle cx="32" cy="32" r="30" fill="#2d261d" stroke="#d4af37" stroke-width="1.5"/>
+          <g class="cat-head" style="transform-origin:32px 34px;">
+            <polygon class="cat-ear-l" points="16,28 14,12 27,21" fill="#f2ad57" stroke="#2d2217" stroke-width="2" stroke-linejoin="round"/>
+            <polygon points="18,26 17,16 25,22" fill="#f7b2b7"/>
+            <polygon class="cat-ear-r" points="48,28 50,12 37,21" fill="#f2ad57" stroke="#2d2217" stroke-width="2" stroke-linejoin="round"/>
+            <polygon points="46,26 47,16 39,22" fill="#f7b2b7"/>
+            <ellipse cx="32" cy="34" rx="16" ry="13" fill="#f6bc6e" stroke="#2d2217" stroke-width="2"/>
+            <g class="cat-eyes" style="transform-origin:32px 33px;">
+              <circle cx="26" cy="33" r="2.6" fill="#231c15"/>
+              <circle cx="25.2" cy="32" r="0.9" fill="#fff"/>
+              <circle cx="38" cy="33" r="2.6" fill="#231c15"/>
+              <circle cx="37.2" cy="32" r="0.9" fill="#fff"/>
+            </g>
+            <polygon points="32,37 29.8,35 34.2,35" fill="#e57373"/>
+            <path d="M29 39 Q30.5 41 32 38.5 Q33.5 41 35 39" fill="none" stroke="#2d2217" stroke-width="1.5" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>
+      <div id="review-coach-detail" class="coach-speech-bubble" style="border-left:4px solid #81b64c;">
+        Posisi awal partai — pilih langkah untuk melihat ulasan pelatih.
+      </div>
+    </div>
+
+    <div class="review-step-actions">
+      <button type="button" class="btn-secondary btn-sm" id="rev-best-btn">&#9733; Terbaik</button>
+      <button type="button" class="btn-secondary btn-sm" id="rev-next-step-btn">&#10140; Selanjutnya</button>
+    </div>
+  </div>
+
+  <!-- Move List Card -->
+  <div class="card" id="review-movelist-card">
+    <div class="card-header">
+      <span class="card-title">Daftar Langkah</span>
+    </div>
+    <div id="review-move-list" class="review-move-list"></div>
+  </div>
+</div>
+
+</section><!-- /#panel-review -->
+
+
+
+<!-- ─── TRAINER PANEL ─── -->
+
+<section id="panel-trainer" class="mode-panel hidden">
+
+
+
+<!-- Side Selector -->
+
+<div class="card" id="trainer-side-card">
+
+<div class="card-header">
+
+<span class="card-title">Bermain sebagai</span>
+
+</div>
+
+<div class="side-selector">
+
+<label class="radio-label">
+
+<input type="radio" name="trainer-side" value="white" checked />
+
+&#11036; Putih
+
+</label>
+
+<label class="radio-label">
+
+<input type="radio" name="trainer-side" value="black" />
+
+&#11035; Hitam
+
+</label>
+
+<label class="radio-label">
+
+<input type="radio" name="trainer-side" value="random" />
+
+&#127922; Acak
+
+</label>
+
+</div>
+
+</div>
+
+
+
+<!-- Level Selector -->
+
+<div class="card" id="trainer-level-card">
+
+<div class="card-header">
+
+<span class="card-title">Tingkat Kesulitan</span>
+
+</div>
+
+<div class="level-row">
+
+<input type="range" id="trainer-level" min="1" max="8" value="4" class="level-slider" />
+
+<span class="level-label" id="trainer-level-label">Level 4</span>
+
+</div>
+
+<div class="level-desc" id="trainer-level-desc">Pemain menengah</div>
+
+</div>
+
+
+
+<!-- Coach Notes -->
+
+<div class="card" id="trainer-coach-card">
+
+<div class="card-header">
+
+<span class="card-title">&#128049; Pelatih Kucing</span>
+<span id="cat-coach-mood-pill" class="cat-mood-pill">Siap</span>
+
+</div>
+
+<div class="cat-coach-stage">
+  <button type="button" id="cat-coach-avatar" class="cat-coach-avatar mood-idle" title="Klik Kucing Pelatih untuk tips &amp; interaksi!" aria-label="Pelatih Kucing Interaktif">
+    <svg viewBox="0 0 96 96" width="74" height="74" class="cat-svg">
+      <!-- Tail -->
+      <path class="cat-tail" d="M72 74 C88 70, 90 48, 80 44" fill="none" stroke="#e69d45" stroke-width="7" stroke-linecap="round"/>
+      <!-- Body -->
+      <path d="M26 86 C26 64, 34 56, 48 56 C62 56, 70 64, 70 86 Z" fill="#f2ad57" stroke="#2d2217" stroke-width="2.5"/>
+      <!-- Little Bowtie -->
+      <polygon points="48,63 39,58 39,68" fill="#81b64c" stroke="#1f2d11" stroke-width="1.5"/>
+      <polygon points="48,63 57,58 57,68" fill="#81b64c" stroke="#1f2d11" stroke-width="1.5"/>
+      <circle cx="48" cy="63" r="2.8" fill="#ffe082"/>
+      <!-- Head group -->
+      <g class="cat-head">
+        <!-- Left & Right Ears -->
+        <polygon class="cat-ear-l" points="25,36 22,14 40,26" fill="#f2ad57" stroke="#2d2217" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="27,33 25,19 36,27" fill="#f7b2b7"/>
+        <polygon class="cat-ear-r" points="71,36 74,14 56,26" fill="#f2ad57" stroke="#2d2217" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="69,33 71,19 60,27" fill="#f7b2b7"/>
+        <!-- Mini Chess Crown -->
+        <path d="M40 20 L43 12 L48 17 L53 12 L56 20 Z" fill="#ffd54f" stroke="#2d2217" stroke-width="1.5" stroke-linejoin="round"/>
+        <!-- Face -->
+        <ellipse cx="48" cy="40" rx="23" ry="19" fill="#f6bc6e" stroke="#2d2217" stroke-width="2.5"/>
+        <!-- Forehead stripes -->
+        <path d="M44 23 L44 28 M48 22 L48 29 M52 23 L52 28" stroke="#c97b2c" stroke-width="2.2" stroke-linecap="round"/>
+        <!-- Cheeks -->
+        <ellipse cx="33" cy="44" rx="4" ry="2.2" fill="#f49398" opacity="0.7"/>
+        <ellipse cx="63" cy="44" rx="4" ry="2.2" fill="#f49398" opacity="0.7"/>
+        <!-- Eyes -->
+        <g class="cat-eyes">
+          <ellipse class="cat-eye-l" cx="39" cy="39" rx="3.4" ry="4.2" fill="#231c15"/>
+          <circle cx="38" cy="37.5" r="1.2" fill="#ffffff"/>
+          <ellipse class="cat-eye-r" cx="57" cy="39" rx="3.4" ry="4.2" fill="#231c15"/>
+          <circle cx="56" cy="37.5" r="1.2" fill="#ffffff"/>
+        </g>
+        <!-- Nose & Mouth -->
+        <polygon points="48,44 45,41 51,41" fill="#e57373"/>
+        <path d="M44 46 Q46 49 48 45 Q50 49 52 46" fill="none" stroke="#2d2217" stroke-width="1.8" stroke-linecap="round"/>
+        <!-- Whiskers -->
+        <path d="M22 39 L31 40 M21 44 L31 43 M74 39 L65 40 M75 44 L65 43" stroke="#5a432e" stroke-width="1.4" stroke-linecap="round"/>
+      </g>
+    </svg>
+  </button>
+
+  <div id="coach-notes" class="coach-notes cat-speech-bubble">
+    <p class="coach-idle">Meow! Klik <strong>Mulai</strong> untuk bertanding — aku akan memantau setiap langkahmu!</p>
+  </div>
+</div>
+
+<div class="cat-coach-actions">
+  <button type="button" id="cat-btn-tip" class="cat-chip-btn">&#128062; Meow Tips</button>
+  <button type="button" id="cat-btn-threat" class="cat-chip-btn">&#128737; Cek Ancaman</button>
+</div>
+
+</div>
+
+
+
+<!-- Trainer Actions -->
+
+<div class="card" id="trainer-actions-card">
+
+<div class="trainer-btn-row">
+
+<button class="btn-primary" id="trainer-start-btn">&#9654; Mulai</button>
+
+<button class="btn-secondary" id="trainer-resign-btn">&#127987; Menyerah</button>
+
+</div>
+
+</div>
+
+
+
+</section><!-- /#panel-trainer -->
+
+
+
+<!-- ─── OPENINGS PANEL ─── -->
+
+<section id="panel-openings" class="mode-panel hidden">
+
+
+
+<!-- Opening Courses Catalog -->
+
+<div class="card" id="openings-list-card">
+
+<div class="card-header">
+
+<span class="card-title">&#128218; Kursus Opening</span>
+<span id="opening-course-count" class="badge badge-eco">46 Kursus</span>
+
+</div>
+
+<div class="op-catalog-controls">
+  <input type="text" id="opening-search-input" class="op-search-input" placeholder="Cari opening (mis. Sicilian, Queen's Gambit, London)..." />
+  <div class="op-cat-pills" id="opening-cat-pills">
+    <button type="button" class="op-cat-btn active" data-op-cat="all">Semua</button>
+    <button type="button" class="op-cat-btn" data-op-cat="e4">1.e4</button>
+    <button type="button" class="op-cat-btn" data-op-cat="sicilian">Sisilia</button>
+    <button type="button" class="op-cat-btn" data-op-cat="d4">1.d4</button>
+    <button type="button" class="op-cat-btn" data-op-cat="indian">India</button>
+    <button type="button" class="op-cat-btn" data-op-cat="flank">Sayap</button>
+  </div>
+</div>
+
+<div id="opening-tree" class="opening-course-list"></div>
+
+</div>
+
+
+
+<!-- Opening Detail & Animated Breakdown -->
+
+<div class="card" id="opening-detail-card">
+
+<div class="card-header">
+
+<span class="card-title" id="opening-detail-name">Pilih Opening</span>
+
+<span class="badge badge-eco" id="opening-detail-eco"></span>
+
+</div>
+
+<!-- Cat Opening Narrator -->
+<div class="cat-coach-stage" id="opening-narrator-box">
+  <div class="cat-narrator-avatar" aria-hidden="true">
+    <svg viewBox="0 0 64 64" width="46" height="46" class="cat-svg">
+      <circle cx="32" cy="32" r="30" fill="#2d261d" stroke="#d4af37" stroke-width="1.5"/>
+      <g class="cat-head" style="transform-origin:32px 34px;">
+        <polygon class="cat-ear-l" points="16,28 14,12 27,21" fill="#f2ad57" stroke="#2d2217" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="18,26 17,16 25,22" fill="#f7b2b7"/>
+        <polygon class="cat-ear-r" points="48,28 50,12 37,21" fill="#f2ad57" stroke="#2d2217" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="46,26 47,16 39,22" fill="#f7b2b7"/>
+        <ellipse cx="32" cy="34" rx="16" ry="13" fill="#f6bc6e" stroke="#2d2217" stroke-width="2"/>
+        <g class="cat-eyes" style="transform-origin:32px 33px;">
+          <circle cx="26" cy="33" r="2.6" fill="#231c15"/>
+          <circle cx="25.2" cy="32" r="0.9" fill="#fff"/>
+          <circle cx="38" cy="33" r="2.6" fill="#231c15"/>
+          <circle cx="37.2" cy="32" r="0.9" fill="#fff"/>
+        </g>
+        <polygon points="32,37 29.8,35 34.2,35" fill="#e57373"/>
+        <path d="M29 39 Q30.5 41 32 38.5 Q33.5 41 35 39" fill="none" stroke="#2d2217" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </svg>
+  </div>
+  <div id="opening-step-explain" class="coach-notes cat-speech-bubble">
+    <p>Pilih salah satu opening di atas untuk melihat animasi langkah demi langkah!</p>
+  </div>
+</div>
+
+<!-- Step-by-Step Opening Controls -->
+<div class="op-breakdown-bar">
+  <span id="opening-step-counter" class="op-step-counter">Langkah 0 / 0</span>
+  <div class="op-step-btns">
+    <button type="button" id="op-step-start" class="btn-secondary btn-sm" title="Posisi Awal">&#8634;</button>
+    <button type="button" id="op-step-prev" class="btn-secondary btn-sm" title="Langkah Sebelumnya">&#9664;</button>
+    <button type="button" id="op-step-play" class="btn-secondary btn-sm" title="Putar Animasi Langkah">&#9654; Putar</button>
+    <button type="button" id="op-step-next" class="btn-secondary btn-sm" title="Langkah Berikutnya">&#9654;</button>
+  </div>
+</div>
+
+<div id="opening-move-pills" class="op-move-pills"></div>
+<div class="opening-moves hidden" id="opening-detail-moves">&#8212;</div>
+
+<div class="opening-description" id="opening-detail-desc">
+
+Pilih opening dari daftar di atas untuk melihat detail dan ide-ide kunci.
+
+</div>
+
+<div class="opening-ideas" id="opening-detail-ideas"></div>
+
+</div>
+
+
+
+<!-- Practice Button -->
+
+<div class="card" id="opening-practice-card">
+
+<button class="btn-primary" id="practice-opening-btn" disabled>
+
+&#9654; Latih Opening Ini
+
+</button>
+
+</div>
+
+
+
+</section><!-- /#panel-openings -->
+
+
+
+</aside><!-- /#right-panel -->
+
+
+
+</div><!-- /#app -->
+
+
+
+
+
+<!-- ═══════════════════════════════════════════════
+
+SETTINGS MODAL
+
+═══════════════════════════════════════════════ -->
+
+<div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="modal-card modal-card-wide">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="settings-title">Papan &amp; Buah</h2>
+        <div class="modal-subtitle">Kustomisasi tampilan dan tema set catur Anda.</div>
+      </div>
+      <button class="btn-icon modal-close" id="close-settings" aria-label="Tutup">&#10005;</button>
+    </div>
+
+    <div class="settings-tabs" role="tablist">
+      <button type="button" class="settings-tab-btn active" data-settings-tab="board">Papan</button>
+      <button type="button" class="settings-tab-btn" data-settings-tab="pieces">Bidak</button>
+      <button type="button" class="settings-tab-btn" data-settings-tab="display">Latar Belakang</button>
+    </div>
+
+    <div class="settings-split-body">
+      <div class="settings-left-col">
+        <!-- Tab 1: Board Theme (12 Tema Organik) -->
+        <div class="settings-tab-pane" id="settings-pane-board">
+          <div class="board-theme-grid">
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="walnut" checked /><div class="board-swatch board-swatch-walnut"></div><span>Kenari</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="wood" /><div class="board-swatch board-swatch-wood"></div><span>Ek Emas</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="mahogany" /><div class="board-swatch board-swatch-mahogany"></div><span>Mahoni</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="green" /><div class="board-swatch board-swatch-green"></div><span>Hijau</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="marble" /><div class="board-swatch board-swatch-marble"></div><span>Marmer</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="emerald" /><div class="board-swatch board-swatch-emerald"></div><span>Zamrud</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="blue" /><div class="board-swatch board-swatch-blue"></div><span>Samudra</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="gray" /><div class="board-swatch board-swatch-gray"></div><span>Batu Abu</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="dark" /><div class="board-swatch board-swatch-dark"></div><span>Grafit</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="coral" /><div class="board-swatch board-swatch-coral"></div><span>Terakota</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="parchment" /><div class="board-swatch board-swatch-parchment"></div><span>Klasik</span></label>
+            <label class="board-theme-option"><input type="radio" name="board-theme" value="royal" /><div class="board-swatch board-swatch-royal"></div><span>Kerajaan</span></label>
+          </div>
+        </div>
+
+        <!-- Tab 2: Piece Set (Wikipedia Variants + Gaya Lainnya) -->
+        <div class="settings-tab-pane hidden" id="settings-pane-pieces">
+          <div class="piece-set-grid piece-set-grid-20">
+            <label class="piece-option"><input type="radio" name="piece-set" value="wikipedia" checked /><div class="piece-preview" data-piece-thumb="wikipedia"></div><span>Wiki Klasik</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_carved" /><div class="piece-preview" data-piece-thumb="wiki_carved"></div><span>Wiki Ukiran</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_wood" /><div class="piece-preview" data-piece-thumb="wiki_wood"></div><span>Wiki Kayu</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_walnut" /><div class="piece-preview" data-piece-thumb="wiki_walnut"></div><span>Wiki Kenari</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_marble_carved" /><div class="piece-preview" data-piece-thumb="wiki_marble_carved"></div><span>Wiki Marmer</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_ivory" /><div class="piece-preview" data-piece-thumb="wiki_ivory"></div><span>Wiki Gading</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_gold" /><div class="piece-preview" data-piece-thumb="wiki_gold"></div><span>Wiki Emas</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_emerald" /><div class="piece-preview" data-piece-thumb="wiki_emerald"></div><span>Wiki Zamrud</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_ocean" /><div class="piece-preview" data-piece-thumb="wiki_ocean"></div><span>Wiki Samudra</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_crimson" /><div class="piece-preview" data-piece-thumb="wiki_crimson"></div><span>Wiki Rubi</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_royal" /><div class="piece-preview" data-piece-thumb="wiki_royal"></div><span>Wiki Kerajaan</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_bronze" /><div class="piece-preview" data-piece-thumb="wiki_bronze"></div><span>Wiki Perunggu</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_silver" /><div class="piece-preview" data-piece-thumb="wiki_silver"></div><span>Wiki Perak</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wiki_neon" /><div class="piece-preview" data-piece-thumb="wiki_neon"></div><span>Wiki Neon</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="cburnett" /><div class="piece-preview" data-piece-thumb="cburnett"></div><span>Neo</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="merida" /><div class="piece-preview" data-piece-thumb="merida"></div><span>Merida</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="fantasy" /><div class="piece-preview" data-piece-thumb="fantasy"></div><span>Royal</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="wood" /><div class="piece-preview" data-piece-thumb="wood"></div><span>Kayu Ukir</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="glass" /><div class="piece-preview" data-piece-thumb="glass"></div><span>Kaca</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="graphite" /><div class="piece-preview" data-piece-thumb="graphite"></div><span>Grafit</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="marble" /><div class="piece-preview" data-piece-thumb="marble"></div><span>Marmer</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="pixel" /><div class="piece-preview" data-piece-thumb="pixel"></div><span>8-Bit</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="minimal" /><div class="piece-preview" data-piece-thumb="minimal"></div><span>Minimalis</span></label>
+            <label class="piece-option"><input type="radio" name="piece-set" value="vintage" /><div class="piece-preview" data-piece-thumb="vintage"></div><span>Antik</span></label>
+          </div>
+        </div>
+
+        <!-- Tab 3: Display Theme -->
+        <div class="settings-tab-pane hidden" id="settings-pane-display">
+          <div class="display-theme-grid">
+            <label class="display-theme-option"><input type="radio" name="display-theme" value="theme-dark" checked /><div class="display-preview display-dark"></div><span>Standar</span></label>
+            <label class="display-theme-option"><input type="radio" name="display-theme" value="theme-room" /><div class="display-preview display-room"></div><span>Ruang Permainan</span></label>
+            <label class="display-theme-option"><input type="radio" name="display-theme" value="theme-classic" /><div class="display-preview display-classic"></div><span>Klasik</span></label>
+            <label class="display-theme-option"><input type="radio" name="display-theme" value="theme-light" /><div class="display-preview display-light"></div><span>Terang</span></label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn-secondary" id="settings-cancel">Batal</button>
+          <button class="btn-primary" id="settings-save">Simpan</button>
+        </div>
+      </div>
+
+      <!-- Right Live 3x3 Board Preview -->
+      <div class="settings-right-preview">
+        <div id="settings-preview-board" class="preview-3x3-board" aria-label="Pratinjau langsung 3x3"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+<!-- ═══════════════════════════════════════════════
+
+SCRIPTS
+
+═══════════════════════════════════════════════ -->
+
+<script src="https://code.jquery.com/jquery-3.7.1.min.js" crossorigin="anonymous"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" crossorigin="anonymous"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js" crossorigin="anonymous"></script>
+
+<script src="lichess_puzzles.js"></script>
+<script src="pieces.js"></script>
+<script src="puzzles.js"></script>
+<script src="review.js"></script>
+<script src="openings.js"></script>
+<script src="trainer.js"></script>
+<script src="app.js"></script>
+
+
+
+</body>
+
+</html>
