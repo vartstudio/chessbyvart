@@ -1109,6 +1109,7 @@
 
   function switchMode(mode) {
     activeMode = mode;
+    document.body.dataset.activeMode = mode;
     if (mode !== "trainer") {
       clearTrainerKingBadges();
       hideTrainerGameOverModal();
@@ -2831,11 +2832,13 @@
 
   function bindEvents() {
     document.getElementById("welcome-start-btn")?.addEventListener("click", () => dismissWelcome("puzzles"));
-    document.querySelector(".logo-area")?.addEventListener("click", () => {
-      stopReviewAutoplay();
-      stopOpeningAutoplay();
-      const ov = document.getElementById("welcome-overlay");
-      if (ov) ov.classList.remove("leaving");
+    document.querySelectorAll(".logo-area, #mobile-top-brand").forEach((el) => {
+      el.addEventListener("click", () => {
+        stopReviewAutoplay();
+        stopOpeningAutoplay();
+        const ov = document.getElementById("welcome-overlay");
+        if (ov) ov.classList.remove("leaving");
+      });
     });
     document.querySelectorAll(".welcome-mode-btn").forEach((btn) => {
       btn.addEventListener("click", () => dismissWelcome(btn.dataset.welcomeMode || "puzzles"));
