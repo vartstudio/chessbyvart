@@ -3182,8 +3182,50 @@
       }, true);
     }
 
-    document.getElementById("hamburger-btn")?.addEventListener("click", () => {
+    document.getElementById("hamburger-btn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
       document.getElementById("left-nav")?.classList.toggle("open");
+    });
+
+    // Khusus perangkat mobile/HP: ketuk di luar menu kiri untuk menutup tab kiri,
+    // serta ketuk di mana saja (di luar bidak/langkah legal) untuk membatalkan Mode Kalkulasi
+    const isMobileDevice = () =>
+      window.matchMedia("(max-width: 820px)").matches ||
+      window.matchMedia("(pointer: coarse)").matches;
+
+    document.querySelectorAll("#left-nav .nav-btn, #left-nav .logo-area, #open-settings").forEach((el) => {
+      el.addEventListener("click", () => {
+        document.getElementById("left-nav")?.classList.remove("open");
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      const leftNav = document.getElementById("left-nav");
+      const hamBtn = document.getElementById("hamburger-btn");
+      if (leftNav && leftNav.classList.contains("open")) {
+        if (!leftNav.contains(e.target) && !(hamBtn && hamBtn.contains(e.target))) {
+          leftNav.classList.remove("open");
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
+    }, true);
+
+    document.addEventListener("click", (e) => {
+      if (!isMobileDevice()) return;
+      if (activeMode !== "review" || !calcMode) return;
+      const target = e.target;
+      if (!target || !target.closest) return;
+      if (target.closest("#left-nav") || target.closest("#hamburger-btn")) return;
+
+      const sqEl = target.closest("#chessboard .square-55d63");
+      if (sqEl) {
+        const hasPiece = !!sqEl.querySelector(".piece-417db");
+        const isLegal = sqEl.classList.contains("sq-legal-dot") || sqEl.classList.contains("sq-legal-capture");
+        if (hasPiece || isLegal) return;
+      }
+      exitCalcMode(true);
     });
 
     document.addEventListener("keydown", (e) => {
