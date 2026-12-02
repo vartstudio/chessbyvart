@@ -1999,6 +1999,9 @@
       // Mulai dari posisi awal dan langsung putar animasi breakdown satu per satu!
       goToOpeningStep(-1);
       toggleOpeningAutoplay();
+      if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     }
   }
 
@@ -2026,6 +2029,9 @@
   function showReviewStepsView() {
     document.getElementById("review-summary-card")?.classList.add("hidden");
     document.getElementById("review-steps-wrap")?.classList.remove("hidden");
+    if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   function showReviewSummaryView() {
