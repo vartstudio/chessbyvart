@@ -34,6 +34,13 @@
   let rightDragPoints = [];
   let rightDragActive = false;
 
+  function isMobileViewport() {
+    return (
+      (window.matchMedia && window.matchMedia("(max-width: 820px)").matches) ||
+      (window.matchMedia && window.matchMedia("(pointer: coarse)").matches)
+    );
+  }
+
   let activeMode = "puzzles";
   let board = null;
   const puzzleGame = new Chess();
@@ -719,7 +726,7 @@
 
     if (!board) {
       board = Chessboard("chessboard", {
-        draggable: true,
+        draggable: !isMobileViewport(),
         position: targetFen,
         orientation: targetOrient,
         pieceTheme: getPieceUrl(),
@@ -805,6 +812,7 @@
     const clamped = Math.max(-1000, Math.min(1000, cpWhite || 0));
     const pct = Math.round(50 + (clamped / 1000) * 45);
     fill.style.height = `${pct}%`;
+    fill.style.setProperty("--eval-pct", `${pct}%`);
     const pawns = (cpWhite || 0) / 100;
     topLbl.textContent = `${pawns >= 0 ? "+" : ""}${pawns.toFixed(1)}`;
   }
@@ -2040,6 +2048,7 @@
   }
 
   function onPuzzleDragStart(source, piece) {
+    if (isMobileViewport()) return false;
     if (activeMode === "review") {
       const g = (calcMode && calcGame)
         ? calcGame
@@ -2565,6 +2574,7 @@
 
       if (currentMode === "play") {
         pieceImg.addEventListener("pointerdown", (e) => {
+          if (isMobileViewport()) return;
           if (e.button !== 0 || currentMode !== "play") return;
           e.preventDefault();
           const rect = boardEl.getBoundingClientRect();
