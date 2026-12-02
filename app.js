@@ -21,7 +21,7 @@
   const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
   let settings = {
-    pieceSet: "cburnett",
+    pieceSet: "gioco",
     boardTheme: "walnut",
     displayTheme: "theme-dark"
   };
@@ -766,7 +766,7 @@
   function loadSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem("vartStudioSettings") || "{}");
-      settings.pieceSet = saved.pieceSet || "cburnett";
+      settings.pieceSet = saved.pieceSet || "gioco";
       settings.boardTheme = saved.boardTheme || "walnut";
       settings.displayTheme = saved.displayTheme || "theme-dark";
     } catch (_) {}
@@ -836,6 +836,7 @@
       if (mv) {
         ensureBoard(calcGame.fen(), reviewOrientation, true);
         highlightLastMove(mv.from, mv.to);
+        if (window.VartSound) window.VartSound.playForMove(mv);
         setStatus(`Mode Kalkulasi: mencoba langkah terbaik ${mv.san}. Seret/klik bidak untuk eksplorasi.`, "info");
         return;
       }
@@ -881,6 +882,7 @@
     ensureBoard(tmp.fen(), reviewOrientation, true);
     highlightLastMove(mv.from, mv.to);
     drawBestMoveArrow(mv.from, mv.to, reviewOrientation);
+    if (window.VartSound) window.VartSound.playForMove(mv);
     setStatus(`Pratinjau Langkah Terbaik: ${mv.san} (geser bidak jika ingin eksplorasi di Mode Kalkulasi).`, "info");
   }
 
@@ -982,6 +984,7 @@
 
     if (reviewCursor >= 0) {
       const item = reviewAnalysis.moves[reviewCursor];
+      if (window.VartSound) window.VartSound.playForMove(item);
       if (item.classification && item.classification.sqTint && window.$) {
         $(`#chessboard .square-${item.from}, #chessboard .square-${item.to}`).css(
           "box-shadow",
@@ -1338,11 +1341,13 @@
     ensureBoard(puzzleGame.fen(), playerColor === "w" ? "white" : "black", false);
     highlightLastMove(mv.from, mv.to);
     appendMoveChip(mv.san, isPlayer);
+    if (window.VartSound) window.VartSound.playForMove(mv);
     return mv;
   }
 
   function handleSolved() {
     puzzleState = "solved";
+    if (window.VartSound) window.VartSound.playWin();
     clearSelection();
     updateProgressUI();
     showTacticBadge(
@@ -1381,6 +1386,7 @@
       pStreakCount = 0;
       clearSelection();
       flashError(source, target);
+      if (window.VartSound) window.VartSound.playWrong();
       setStatus("Itu bukan langkah terbaik — coba lagi!", "error");
       return "invalid";
     }
@@ -1389,6 +1395,7 @@
     clearSelection();
     highlightLastMove(mv.from, mv.to);
     appendMoveChip(mv.san, true);
+    if (window.VartSound) window.VartSound.playForMove(mv);
     if (!isDrag) {
       ensureBoard(puzzleGame.fen(), playerColor === "w" ? "white" : "black", false);
     }
@@ -1555,6 +1562,10 @@
 
   function hideTrainerGameOverModal() {
     document.getElementById("trainer-gameover-modal")?.classList.add("hidden");
+    document.getElementById("trainer-go-cat-avatar")?.classList.remove("cat-talking");
+    if (window.VartSound && typeof window.VartSound.stopNarration === "function") {
+      window.VartSound.stopNarration();
+    }
   }
 
   function findKingSquare(game, color) {
@@ -1676,12 +1687,14 @@
       else if (isDraw) subEl.textContent = "Dengan Remis";
       else subEl.textContent = playerWon ? "Lawan Menyerah" : "Dengan Menyerah";
     }
+    const coachMsg = playerWon
+      ? "Selamat! Anda telah menuntaskan permainan dengan langkah kunci yang tajam. Mari kita tinjau kembali permainan dan lihat langkah terbaik Anda."
+      : isDraw
+      ? "Permainan berakhir seimbang. Mari buka ulasan permainan untuk melihat di mana peluang kemenangan sempat terbuka."
+      : "Pertarungan yang bagus, jangan menyerah. Mari bedah permainan di ulasan permainan untuk menemukan momen balik dan langkah terbaik Anda.";
+
     if (coachEl) {
-      coachEl.textContent = playerWon
-        ? "Anda telah menuntaskan permainan dengan langkah kunci yang tajam! Mari kita tinjau kembali permainan dan lihat langkah terbaik Anda."
-        : isDraw
-        ? "Permainan berakhir seimbang! Buka Ulasan Permainan untuk melihat di mana peluang kemenangan sempat terbuka."
-        : "Pertarungan yang bagus! Mari bedah permainan di Ulasan Permainan untuk menemukan momen balik dan langkah terbaik.";
+      coachEl.textContent = coachMsg;
     }
 
     const stats = computeQuickTrainerStats(g, pColor);
@@ -1693,12 +1706,33 @@
     }
 
     document.getElementById("trainer-gameover-modal")?.classList.remove("hidden");
+    if (window.VartSound) {
+      if (playerWon) window.VartSound.playWin();
+      else if (!isDraw) window.VartSound.playLose();
+
+      const spokenLead = playerWon
+        ? (g.in_checkmate() ? "Anda menang dengan skakmat! " : "Anda menang! ")
+        : isDraw
+        ? "Permainan berakhir seri. "
+        : (g.in_checkmate() ? "Anda kalah dengan skakmat. " : "Permainan selesai. ");
+
+      const catAv = document.getElementById("trainer-go-cat-avatar");
+      setTimeout(() => {
+        if (document.getElementById("trainer-gameover-modal")?.classList.contains("hidden")) return;
+        window.VartSound.speakNarration(
+          spokenLead + coachMsg,
+          () => catAv?.classList.add("cat-talking"),
+          () => catAv?.classList.remove("cat-talking")
+        );
+      }, 480);
+    }
   }
 
   function startTrainerSession() {
     if (typeof window.initTrainer !== "function") return;
     clearTrainerKingBadges();
     hideTrainerGameOverModal();
+    if (window.VartSound) window.VartSound.playGameStart();
 
     let side = "white";
     document.querySelectorAll("[name='trainer-side']").forEach((r) => {
@@ -1877,6 +1911,7 @@
     if (lastMv) {
       highlightLastMove(lastMv.from, lastMv.to);
       drawBestMoveArrow(lastMv.from, lastMv.to, "white");
+      if (window.VartSound) window.VartSound.playForMove(lastMv);
     }
 
     setText("opening-step-counter", `Langkah ${openingStepIdx + 1} / ${openingStepList.length}`);
@@ -2073,6 +2108,7 @@
       if (!mv) return "snapback";
       calcSelectedSquare = null;
       highlightLastMove(mv.from, mv.to);
+      if (window.VartSound) window.VartSound.playForMove(mv);
       return undefined;
     }
     if (activeMode === "trainer" && window.trainerState && window.trainerState.isActive) {
@@ -2630,9 +2666,11 @@
       if (hitIdx >= 0) {
         playTargets.splice(hitIdx, 1);
         playScore++;
+        if (window.VartSound) window.VartSound.playCapture();
         if (scoreVal) scoreVal.textContent = String(playScore);
         if (capEl) capEl.textContent = `Bagus! Bidak target tertangkap (+1). Total tangkapan: ${playScore}.`;
       } else {
+        if (window.VartSound) window.VartSound.playMove();
         if (capEl) capEl.textContent = "Klik titik legal atau tahan & seret bidak untuk menangkap pion target!";
       }
 
@@ -2926,6 +2964,7 @@
       clearAllHighlights();
       clearReviewOverlays();
       ensureBoard("start", "white", false);
+      if (window.VartSound) window.VartSound.playGameStart();
       window.startOpeningPractice(openingSelectedId, board, "w", (type, msg) => {
         setStatus(msg, type === "error" ? "error" : (type === "success" ? "success" : "info"));
       });
@@ -3003,11 +3042,6 @@
       } else {
         goToReviewMove(reviewCursor);
       }
-    });
-
-    document.getElementById("calc-toggle-nav")?.addEventListener("click", () => {
-      if (calcMode) exitCalcMode(true);
-      else enterCalcMode();
     });
 
     // Interaksi Pelatih Kucing (klik kucing, tips, cek ancaman, saran langkah)
@@ -3093,25 +3127,10 @@
           return;
         }
 
-        // Klik kiri: jika menekan bidak atau petak target langkah legal, biarkan permainan berjalan normal
-        const sqEl = e.target && e.target.closest ? e.target.closest(".square-55d63") : null;
-        const hasPieceOnSq = !!(e.target && e.target.closest && e.target.closest(".piece-417db")) ||
-          !!(sqEl && sqEl.querySelector(".piece-417db"));
-        const isLegalTarget = !!(sqEl && sqEl.querySelector(".vart-legal-dot, .vart-legal-ring"));
-
-        if (hasPieceOnSq || isLegalTarget) {
-          if (userArrows.length || userCircles.length) {
-            clearUserArrows();
-          }
-          return;
+        // Klik kiri TIDAK memunculkan garis oren — hanya menggerakkan bidak atau membersihkan panah/lingkaran
+        if (userArrows.length || userCircles.length) {
+          clearUserArrows();
         }
-
-        // Klik kiri ditahan pada petak kosong: mulai menggambar garis panah rapi (oren 80%)
-        arrowDragButton = 0;
-        rightDragActive = true;
-        rightDragStartSq = getSquareAtClientPoint(e.clientX, e.clientY);
-        rightDragPoints = rightDragStartSq ? [rightDragStartSq] : [];
-        renderUserArrows(true);
       }, true);
 
       window.addEventListener("mousemove", (e) => {
@@ -3259,6 +3278,7 @@
                 clearMoveIndicators();
                 ensureBoard(calcGame.fen(), reviewOrientation, false);
                 highlightLastMove(mv.from, mv.to);
+                if (window.VartSound) window.VartSound.playForMove(mv);
                 return;
               }
             }

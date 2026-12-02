@@ -210,6 +210,8 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
       headers: {
         white: headers.White || "Putih",
         black: headers.Black || "Hitam",
+        whiteElo: parseInt(headers.WhiteElo || "0", 10) || 0,
+        blackElo: parseInt(headers.BlackElo || "0", 10) || 0,
         event: headers.Event || "Permainan Lokal",
         result: headers.Result || "*"
       },
@@ -349,33 +351,43 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
   function evaluatePosition(fen, depth = 2) {
     const chess = new Chess(fen);
     if (chess.game_over()) {
+      const staticVal = evaluateStaticWhite(chess);
       return {
-        evalWhite: evaluateStaticWhite(chess),
+        evalWhite: staticVal,
+        secondEvalWhite: staticVal,
+        legalCount: 0,
         bestMove: null
       };
     }
 
-    // Gunakan kedalaman adaptif (depth 3 saat bidak lebih sedikit / langkah lebih sempit)
     const pieceCount = (fen.split(" ")[0].match(/[pnbrqkPNBRQK]/g) || []).length;
-    const effectiveDepth = pieceCount <= 16 ? Math.max(depth, 3) : depth;
+    const moves = orderMoves(chess.moves({ verbose: true }));
+    const effectiveDepth = (pieceCount <= 18 || moves.length <= 22) ? Math.max(depth, 3) : depth;
 
     const maximizingWhite = chess.turn() === "w";
-    const moves = orderMoves(chess.moves({ verbose: true }));
     let bestMv = moves[0];
     let bestScore = maximizingWhite ? -Infinity : Infinity;
+    let secondScore = maximizingWhite ? -Infinity : Infinity;
 
     for (let i = 0; i < moves.length; i += 1) {
       chess.move(moves[i]);
       const score = alphabeta(chess, effectiveDepth - 1, -Infinity, Infinity, !maximizingWhite);
       chess.undo();
       if (maximizingWhite ? score > bestScore : score < bestScore) {
+        secondScore = bestScore;
         bestScore = score;
         bestMv = moves[i];
+      } else if (maximizingWhite ? score > secondScore : score < secondScore) {
+        secondScore = score;
       }
     }
 
+    if (!Number.isFinite(secondScore)) secondScore = bestScore;
+
     return {
       evalWhite: bestScore,
+      secondEvalWhite: secondScore,
+      legalCount: moves.length,
       bestMove: bestMv
         ? {
             from: bestMv.from,
@@ -385,6 +397,49 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
           }
         : null
     };
+  }
+
+  // =========================================================
+  // SISTEM WIN-PROBABILITY / EXPECTED POINTS ALA CHESS.COM (CAPS2)
+  // =========================================================
+  function cpToWinPct(cp) {
+    if (cp >= 9000) return 100;
+    if (cp <= -9000) return 0;
+    return 100 / (1 + Math.exp(-0.00368208 * cp));
+  }
+
+  function wpLossToMoveAccuracy(wpLoss) {
+    if (wpLoss <= 0.05) return 100;
+    const raw = 103.1668 * Math.exp(-0.04354 * wpLoss) - 3.1669;
+    return Math.max(0, Math.min(100, raw));
+  }
+
+  function isBookMovePrefix(uciHistory) {
+    if (!uciHistory || !uciHistory.length || uciHistory.length > 8) return false;
+    // Cocokkan dengan database opening yang tersedia
+    if (typeof window.flattenOpenings === "function") {
+      const ops = window.flattenOpenings();
+      for (let i = 0; i < ops.length; i++) {
+        const m = ops[i].moves;
+        if (Array.isArray(m) && m.length >= uciHistory.length) {
+          let match = true;
+          for (let j = 0; j < uciHistory.length; j++) {
+            if (m[j] !== uciHistory[j]) { match = false; break; }
+          }
+          if (match) return true;
+        }
+      }
+    }
+    // Pembukaan standar 2-3 ply pertama (mis. 1.d4 Nc6 2.Nf3, 1.e4 e6 2.Nf3 d5)
+    if (uciHistory.length <= 3) {
+      const firstOk = ["e2e4","d2d4","c2c4","g1f3","f2f4","b2b3","g2g3"].includes(uciHistory[0]);
+      if (!firstOk) return false;
+      if (uciHistory.length === 1) return true;
+      const secondOk = ["e7e5","c7c5","e7e6","c7c6","d7d5","d7d6","g8f6","b8c6","g7g6","f7f5"].includes(uciHistory[1]);
+      if (!secondOk) return false;
+      return true;
+    }
+    return false;
   }
 
   // =========================================================
@@ -444,21 +499,33 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
     return `${p >= 0 ? "+" : ""}${p.toFixed(2)}`;
   }
 
-  function classifyMove(mv, bestBefore, cpAfterWhite) {
+  function classifyMove(mv, bestBefore, cpAfterWhite, uciPrefix) {
     const isWhite = mv.color === "w";
     const bestForMover = isWhite ? bestBefore.evalWhite : -bestBefore.evalWhite;
+    const secondForMover = isWhite ? bestBefore.secondEvalWhite : -bestBefore.secondEvalWhite;
     const playedForMover = isWhite ? cpAfterWhite : -cpAfterWhite;
     const cpLoss = Math.max(0, bestForMover - playedForMover);
-    const isExactBest = bestBefore.bestMove && bestBefore.bestMove.uci === mv.uci;
+
+    const wpBest = cpToWinPct(bestForMover);
+    const wpSecond = bestBefore.legalCount > 1 ? cpToWinPct(secondForMover) : wpBest;
+    const wpPlayed = cpToWinPct(playedForMover);
+    const wpLoss = Math.max(0, wpBest - wpPlayed);
+    const moveAcc = wpLossToMoveAccuracy(wpLoss);
+
+    const isExactBest = !!(bestBefore.bestMove && bestBefore.bestMove.uci === mv.uci);
     const bestSan = bestBefore.bestMove ? bestBefore.bestMove.san : mv.san;
     const evalStr = formatEvalPawns(cpAfterWhite);
     const dropStr = (cpLoss / 100).toFixed(2);
+    const wpGapToSecond = Math.max(0, wpBest - wpSecond);
 
     // Hormati NAG eksplisit dari PGN bila tersedia ($3=!!, $1=!, $6=?!, $2=?, $4=??)
-    if (mv.nag === "$3" || (cpLoss <= 15 && isExactBest && isTacticalSacrifice(mv, bestForMover, playedForMover))) {
+    if (mv.nag === "$3" || (isExactBest && wpLoss <= 1.2 && wpBest <= 85 && isTacticalSacrifice(mv, bestForMover, playedForMover))) {
       return {
         classification: CLASSIFICATIONS.brilliant,
-        cpLoss: Math.min(cpLoss, 15),
+        cpLoss: Math.min(cpLoss, 10),
+        wpLoss: 0,
+        moveAcc: 100,
+        wpGapToSecond,
         comment: `Pengorbanan taktis yang brilian (${evalStr})! Menyerahkan materi demi serangan atau ancaman skakmat yang menentukan.`
       };
     }
@@ -467,6 +534,9 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
       return {
         classification: CLASSIFICATIONS.blunder,
         cpLoss: Math.max(cpLoss, 250),
+        wpLoss: Math.max(wpLoss, 24),
+        moveAcc: Math.min(moveAcc, 32),
+        wpGapToSecond,
         comment: `Kesalahan fatal (${evalStr}) yang langsung merugikan posisi. Langkah terbaik seharusnya ${bestSan}.`
       };
     }
@@ -475,6 +545,9 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
       return {
         classification: CLASSIFICATIONS.mistake,
         cpLoss: Math.max(cpLoss, 140),
+        wpLoss: Math.max(wpLoss, 14),
+        moveAcc: Math.min(moveAcc, 55),
+        wpGapToSecond,
         comment: `Kesalahan yang memberi peluang besar bagi lawan (${evalStr}). Pertimbangkan ${bestSan}.`
       };
     }
@@ -483,6 +556,9 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
       return {
         classification: CLASSIFICATIONS.inaccuracy,
         cpLoss: Math.max(cpLoss, 65),
+        wpLoss: Math.max(wpLoss, 8),
+        moveAcc: Math.min(moveAcc, 72),
+        wpGapToSecond,
         comment: `Kurang akurat (${evalStr}). Pilihan yang lebih kuat adalah ${bestSan}.`
       };
     }
@@ -490,81 +566,186 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
     if (mv.nag === "$1") {
       return {
         classification: CLASSIFICATIONS.great,
-        cpLoss: Math.min(cpLoss, 20),
-        comment: `Langkah hebat (${evalStr}) yang mempertahankan tekanan dan kendali permainan.`
+        cpLoss: Math.min(cpLoss, 15),
+        wpLoss: 0,
+        moveAcc: 100,
+        wpGapToSecond,
+        comment: `Langkah bagus (${evalStr}) yang mempertahankan tekanan dan kendali permainan.`
       };
     }
 
-    if (mv.plyIndex < 4 && cpLoss <= 55) {
+    // Buku: harus cocok prefix pembukaan & tidak langsung kehilangan peluang menang (mis. 2...e5? tidak jadi Buku!)
+    if (isBookMovePrefix(uciPrefix) && wpLoss <= 3.8) {
       return {
         classification: CLASSIFICATIONS.book,
         cpLoss: 0,
+        wpLoss: 0,
+        moveAcc: 100,
+        wpGapToSecond,
         comment: `Langkah teori pembukaan standar (${evalStr}) untuk mengembangkan bidak dan menguasai pusat.`
       };
     }
 
-    if (mv.isMate || isExactBest || cpLoss <= 15) {
+    // Bagus / Great (!): satu-satunya langkah kuat (langkah terbaik jauh lebih unggul dari pilihan ke-2)
+    if (
+      (mv.isMate || isExactBest || wpLoss <= 1.2) &&
+      bestBefore.legalCount >= 2 &&
+      wpGapToSecond >= 11.5 &&
+      (wpBest >= 42 || mv.isMate)
+    ) {
+      return {
+        classification: CLASSIFICATIONS.great,
+        cpLoss,
+        wpLoss,
+        moveAcc: 100,
+        wpGapToSecond,
+        comment: mv.isMate
+          ? `Skakmat! Langkah penentu yang tak terbendung!`
+          : `Langkah bagus (${evalStr})! Satu-satunya langkah kunci yang mengubah atau menjaga keunggulan.`
+      };
+    }
+
+    if (mv.isMate || isExactBest || wpLoss <= 0.7) {
       return {
         classification: CLASSIFICATIONS.best,
         cpLoss,
+        wpLoss,
+        moveAcc: Math.max(moveAcc, 98),
+        wpGapToSecond,
         comment: mv.isMate
           ? `Skakmat! Mengakhiri permainan dengan presisi penuh.`
           : `Langkah terbaik (${evalStr}) sesuai rekomendasi analisis.`
       };
     }
 
-    if (cpLoss <= 45) {
+    if (wpLoss <= 3.2) {
       return {
         classification: CLASSIFICATIONS.excellent,
         cpLoss,
-        comment: `Langkah sangat baik (${evalStr}) yang menjaga tekanan. Pilihan mesin: ${bestSan}.`
+        wpLoss,
+        moveAcc,
+        wpGapToSecond,
+        comment: `Langkah sangat baik (${evalStr}) yang menjaga posisi tetap solid. Pilihan mesin: ${bestSan}.`
       };
     }
 
-    if (cpLoss <= 95) {
+    if (wpLoss <= 6.8) {
       return {
         classification: CLASSIFICATIONS.good,
         cpLoss,
+        wpLoss,
+        moveAcc,
+        wpGapToSecond,
         comment: `Langkah baik (${evalStr}). Alternatif terkuat adalah ${bestSan}.`
       };
     }
 
-    if (cpLoss <= 165) {
+    if (wpLoss <= 11.5) {
       return {
         classification: CLASSIFICATIONS.inaccuracy,
         cpLoss,
-        comment: `Kurang akurat (-${dropStr} pion). Langkah terbaik adalah ${bestSan}.`
+        wpLoss,
+        moveAcc,
+        wpGapToSecond,
+        comment: `Tidak akurat (-${dropStr} pion). Langkah yang lebih presisi adalah ${bestSan}.`
       };
     }
 
-    if (bestForMover >= 320 && playedForMover < 150) {
+    // Terlewat (Miss ×): melewatkan peluang menang/taktik besar saat unggul, tanpa jatuh ke posisi kalah telak
+    if (wpBest >= 74 && wpPlayed <= 60 && wpPlayed >= 32 && wpLoss >= 14) {
       return {
         classification: CLASSIFICATIONS.miss,
         cpLoss,
-        comment: `Terlewat! Melewatkan taktik/keunggulan besar dengan ${bestSan}.`
+        wpLoss,
+        moveAcc,
+        wpGapToSecond,
+        comment: `Terlewat! Melewatkan taktik/peluang kemenangan besar dengan ${bestSan}.`
       };
     }
 
-    if (cpLoss <= 280) {
+    if (wpLoss <= 20.5) {
       return {
         classification: CLASSIFICATIONS.mistake,
         cpLoss,
-        comment: `Kesalahan (-${dropStr} pion). Pilihan yang lebih aman adalah ${bestSan}.`
+        wpLoss,
+        moveAcc,
+        wpGapToSecond,
+        comment: `Kesalahan (-${dropStr} pion). Pilihan yang lebih kuat adalah ${bestSan}.`
       };
     }
 
     return {
       classification: CLASSIFICATIONS.blunder,
       cpLoss,
-      comment: `Kesalahan fatal (-${dropStr} pion, evaluasi ${evalStr}). Seharusnya memainkan ${bestSan}.`
+      wpLoss,
+      moveAcc,
+      wpGapToSecond,
+      comment: `Blunder (-${dropStr} pion, evaluasi ${evalStr}). Seharusnya memainkan ${bestSan}.`
     };
   }
 
-  function calculateAccuracy(losses) {
-    if (!losses.length) return 0;
-    const avg = losses.reduce((s, v) => s + Math.min(v, 500), 0) / losses.length;
-    const acc = 103.1668 * Math.exp(-0.04354 * (avg / 10)) - 3.1669;
-    return Math.max(10, Math.min(99.9, Number(acc.toFixed(1))));
+  function calculateAccuracy(moveAccList) {
+    if (!moveAccList.length) return 0;
+    const avg = moveAccList.reduce((s, v) => s + v, 0) / moveAccList.length;
+    return Math.max(10, Math.min(99.9, Number(avg.toFixed(1))));
+  }
+
+  function estimateGameRating(acc, pgnElo) {
+    const base = pgnElo >= 300 && pgnElo <= 3000 ? pgnElo : 1100;
+    const raw = pgnElo >= 300
+      ? base + (acc - 68) * 16
+      : acc * 21 - 450;
+    return Math.max(400, Math.min(2800, Math.round(raw / 50) * 50));
+  }
+
+  function accuracyToPhaseGrade(accList) {
+    if (!accList || !accList.length) return null;
+    const avg = accList.reduce((s, v) => s + v, 0) / accList.length;
+    if (avg >= 93) return CLASSIFICATIONS.best;
+    if (avg >= 84) return CLASSIFICATIONS.excellent;
+    if (avg >= 74) return CLASSIFICATIONS.good;
+    if (avg >= 62) return CLASSIFICATIONS.inaccuracy;
+    if (avg >= 48) return CLASSIFICATIONS.mistake;
+    return CLASSIFICATIONS.blunder;
+  }
+
+  function computePhaseGrades(analyzedMoves) {
+    const buckets = {
+      w: { opening: [], tactics: [], strategy: [], endgame: [] },
+      b: { opening: [], tactics: [], strategy: [], endgame: [] }
+    };
+    const total = analyzedMoves.length;
+
+    analyzedMoves.forEach((m, idx) => {
+      const side = m.color === "w" ? "w" : "b";
+      const pieceCount = (m.fenBefore.split(" ")[0].match(/[pnbrqPNBRQ]/g) || []).length;
+      const acc = typeof m.moveAcc === "number" ? m.moveAcc : 80;
+
+      if (idx < 18) {
+        buckets[side].opening.push(acc);
+      }
+      if (m.captured || m.isCheck || m.isMate || (m.wpGapToSecond || 0) >= 8 || (m.wpLoss || 0) >= 12) {
+        buckets[side].tactics.push(acc);
+      }
+      if (idx >= 10 && pieceCount > 8) {
+        buckets[side].strategy.push(acc);
+      }
+      if (pieceCount <= 10 || (total >= 36 && idx >= Math.floor(total * 0.72))) {
+        buckets[side].endgame.push(acc);
+      }
+    });
+
+    const finalize = (b) => ({
+      opening: accuracyToPhaseGrade(b.opening),
+      tactics: accuracyToPhaseGrade(b.tactics.length ? b.tactics : b.strategy),
+      strategy: accuracyToPhaseGrade(b.strategy.length ? b.strategy : b.opening),
+      endgame: accuracyToPhaseGrade(b.endgame)
+    });
+
+    return {
+      white: finalize(buckets.w),
+      black: finalize(buckets.b)
+    };
   }
 
   async function analyzeGamePgn(pgnText, options = {}) {
@@ -580,8 +761,8 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
       return evalCache.get(fen);
     }
 
-    const whiteLosses = [];
-    const blackLosses = [];
+    const whiteAccs = [];
+    const blackAccs = [];
     const countsWhite = { brilliant: 0, great: 0, book: 0, best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 };
     const countsBlack = { brilliant: 0, great: 0, book: 0, best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 };
 
@@ -596,19 +777,21 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
     });
 
     const analyzedMoves = [];
+    const uciPrefix = [];
     let sliceStart = performance.now();
     for (let i = 0; i < total; i += 1) {
       const mv = parsed.moves[i];
+      uciPrefix.push(mv.uci);
       const beforeRes = getEval(mv.fenBefore);
       const afterRes = getEval(mv.fenAfter);
-      const verdict = classifyMove(mv, beforeRes, afterRes.evalWhite);
+      const verdict = classifyMove(mv, beforeRes, afterRes.evalWhite, uciPrefix);
 
       const k = verdict.classification.key;
       if (mv.color === "w") {
-        whiteLosses.push(verdict.cpLoss);
+        whiteAccs.push(verdict.moveAcc);
         if (countsWhite[k] !== undefined) countsWhite[k] += 1;
       } else {
-        blackLosses.push(verdict.cpLoss);
+        blackAccs.push(verdict.moveAcc);
         if (countsBlack[k] !== undefined) countsBlack[k] += 1;
       }
 
@@ -619,6 +802,9 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
         bestMove: beforeRes.bestMove,
         classification: verdict.classification,
         cpLoss: verdict.cpLoss,
+        wpLoss: verdict.wpLoss,
+        moveAcc: verdict.moveAcc,
+        wpGapToSecond: verdict.wpGapToSecond,
         comment: verdict.comment
       });
 
@@ -636,25 +822,36 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
       }
     }
 
-    const whiteAcc = calculateAccuracy(whiteLosses);
-    const blackAcc = calculateAccuracy(blackLosses);
-    const estElo = (acc) => Math.max(400, Math.min(2600, Math.round((acc * 22 - 450) / 50) * 50));
+    const whiteAcc = calculateAccuracy(whiteAccs);
+    const blackAcc = calculateAccuracy(blackAccs);
+    const phaseGrades = computePhaseGrades(analyzedMoves);
 
     return {
       headers: parsed.headers,
       moves: analyzedMoves,
       whiteAccuracy: whiteAcc,
       blackAccuracy: blackAcc,
-      whiteEstRating: estElo(whiteAcc),
-      blackEstRating: estElo(blackAcc),
+      whiteEstRating: estimateGameRating(whiteAcc, parsed.headers.whiteElo),
+      blackEstRating: estimateGameRating(blackAcc, parsed.headers.blackElo),
       countsWhite,
-      countsBlack
+      countsBlack,
+      phaseGrades
     };
   }
 
   // =========================================================
   // RENDERING RINGKASAN, SPARKLINE & DAFTAR LANGKAH
   // =========================================================
+  function formatSanWithGlyph(san, color) {
+    const mapW = { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘" };
+    const mapB = { K: "♚", Q: "♛", R: "♜", B: "♝", N: "♞" };
+    const map = color === "w" ? mapW : mapB;
+    if (san && map[san[0]]) {
+      return `${map[san[0]]}${san.slice(1)}`;
+    }
+    return san;
+  }
+
   function renderSparkline(result, onSelectMoveIdx) {
     const container = document.getElementById("review-sparkline");
     if (!container || !result.moves.length) return;
@@ -663,30 +860,32 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
     const h = 58;
     const n = result.moves.length;
     const points = result.moves.map((m, idx) => {
-      const x = n === 1 ? w / 2 : (idx / (n - 1)) * (w - 12) + 6;
-      const clamped = Math.max(-800, Math.min(800, m.cpAfterWhite));
-      const y = h / 2 - (clamped / 800) * (h / 2 - 6);
-      return { x, y, idx, color: m.classification.badgeBg, san: m.san };
+      const x = n === 1 ? w / 2 : (idx / (n - 1)) * (w - 8) + 4;
+      const wpWhite = cpToWinPct(m.cpAfterWhite);
+      const y = h - 4 - (wpWhite / 100) * (h - 8);
+      return { x, y, idx, color: m.classification.badgeBg, key: m.classification.key, san: m.san };
     });
 
     const pathD = points
       .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
       .join(" ");
 
-    const areaD = `${pathD} L ${points[points.length - 1].x.toFixed(1)} ${h / 2} L ${points[0].x.toFixed(1)} ${h / 2} Z`;
+    const areaWhiteD = `${pathD} L ${points[points.length - 1].x.toFixed(1)} ${h} L ${points[0].x.toFixed(1)} ${h} Z`;
 
+    const notableKeys = new Set(["brilliant", "great", "book", "mistake", "miss", "blunder"]);
     const dotsHtml = points
+      .filter((p) => notableKeys.has(p.key))
       .map(
         (p) =>
-          `<circle class="spark-dot" data-idx="${p.idx}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${p.color}" style="cursor:pointer"><title>${p.san}</title></circle>`
+          `<circle class="spark-dot" data-idx="${p.idx}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.4" fill="${p.color}" stroke="#1c1a17" stroke-width="0.9" style="cursor:pointer"><title>${p.san}</title></circle>`
       )
       .join("");
 
     container.innerHTML = `
       <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" class="sparkline-svg" aria-label="Grafik evaluasi langkah">
-        <line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="rgba(255,255,255,0.16)" stroke-dasharray="3 3" />
-        <path d="${areaD}" fill="rgba(129, 182, 76, 0.18)" />
-        <path d="${pathD}" fill="none" stroke="#81b64c" stroke-width="1.8" />
+        <rect x="0" y="0" width="${w}" height="${h}" rx="4" fill="#3a3733" />
+        <path d="${areaWhiteD}" fill="#f0eee9" />
+        <line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="rgba(130,130,130,0.45)" stroke-width="1" />
         ${dotsHtml}
       </svg>
     `;
@@ -721,6 +920,22 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
       set(`cnt-b-${k}`, cb[k] || 0);
     });
 
+    // Render 4 baris penilaian fase (Pembukaan, Taktik, Strategi, Permainan Akhir)
+    const renderPhaseCell = (id, clsObj) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!clsObj) {
+        el.innerHTML = "&#8212;";
+        return;
+      }
+      el.innerHTML = `<span class="phase-badge-circle" title="${clsObj.label}" style="background:${clsObj.badgeBg};color:${clsObj.badgeFg};">${clsObj.symbol}</span>`;
+    };
+    const pg = result.phaseGrades || { white: {}, black: {} };
+    ["opening", "tactics", "strategy", "endgame"].forEach((ph) => {
+      renderPhaseCell(`phase-w-${ph}`, pg.white ? pg.white[ph] : null);
+      renderPhaseCell(`phase-b-${ph}`, pg.black ? pg.black[ph] : null);
+    });
+
     const summaryCoach = document.getElementById("review-summary-coach");
     if (summaryCoach) {
       const winner = result.whiteAccuracy >= result.blackAccuracy ? (result.headers?.white || "Putih") : (result.headers?.black || "Hitam");
@@ -734,10 +949,12 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
 
     renderSparkline(result, onSelectMoveIdx);
 
-    // Render 2-kolom daftar langkah ala Chess.com
+    // Render 2-kolom daftar langkah bersih ala Chess.com (ikon bidak + sorotan langkah kunci)
     const listEl = document.getElementById("review-move-list");
     if (!listEl) return;
     listEl.innerHTML = "";
+
+    const highlightTextKeys = new Set(["brilliant", "great", "book", "inaccuracy", "mistake", "miss", "blunder"]);
 
     for (let i = 0; i < result.moves.length; i += 2) {
       const wMove = result.moves[i];
@@ -755,9 +972,11 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
         btn.type = "button";
         btn.className = "review-move-item";
         btn.dataset.moveIdx = idx;
+        btn.title = `${m.san} — ${m.classification.label}`;
+        const textColor = highlightTextKeys.has(m.classification.key) ? m.classification.badgeBg : "#eae6dd";
         btn.innerHTML = `
-          <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:800;background:${m.classification.badgeBg};color:${m.classification.badgeFg};flex-shrink:0;">${m.classification.symbol}</span>
-          <strong>${m.san}</strong>
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;font-size:10px;font-weight:800;background:${m.classification.badgeBg};color:${m.classification.badgeFg};flex-shrink:0;" title="${m.classification.label}">${m.classification.symbol}</span>
+          <strong style="color:${textColor};">${formatSanWithGlyph(m.san, m.color)}</strong>
         `;
         btn.addEventListener("click", () => {
           if (typeof onSelectMoveIdx === "function") onSelectMoveIdx(idx);

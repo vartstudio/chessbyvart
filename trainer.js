@@ -328,6 +328,7 @@ function trainerBotMove() {
   if (board && typeof board.position === 'function') {
     board.position(game.fen(), false);
   }
+  if (window.VartSound) window.VartSound.playForMove(result);
 
   if (game.game_over()) {
     _handleGameOver();
@@ -379,6 +380,7 @@ function handleTrainerPlayerMove(source, target, promotionChoice) {
   if (board && typeof board.position === 'function') {
     board.position(game.fen(), false);
   }
+  if (window.VartSound) window.VartSound.playForMove(result);
 
   if (game.game_over()) {
     _handleGameOver();

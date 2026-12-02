@@ -744,6 +744,7 @@ function handleOpeningMove(source, target, board) {
 
         if (openingPracticeState.currentMoveIdx >= opening.moves.length) {
           openingPracticeState.isActive = false;
+          if (window.VartSound) window.VartSound.playWin();
           _sendFeedback('complete', `✅ Selesai! Anda telah mempelajari semua langkah ${opening.name}.`);
         }
       }, 400);
@@ -751,12 +752,14 @@ function handleOpeningMove(source, target, board) {
 
     if (openingPracticeState.currentMoveIdx >= opening.moves.length) {
       openingPracticeState.isActive = false;
+      if (window.VartSound) window.VartSound.playWin();
       _sendFeedback('complete', `✅ Selesai! Anda telah mempelajari semua langkah ${opening.name}.`);
       return 'complete';
     }
 
     return 'correct';
   } else {
+    if (window.VartSound) window.VartSound.playWrong();
     _sendFeedback('wrong', `✗ Salah. Langkah yang diharapkan: ${expectedUCI}. Coba lagi!`);
     if (openingPracticeState.practiceBoard) {
       openingPracticeState.practiceBoard.position(
@@ -808,6 +811,7 @@ function _playOpeningMove(uci) {
   if (board) {
     board.position(game.fen(), false);
   }
+  if (window.VartSound) window.VartSound.playForMove(result);
   return true;
 }
 
