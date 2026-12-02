@@ -943,6 +943,10 @@ Rae1 Be6 24. R1xe6 $3 Rxe8 25. Qxf5+ $1 Kg8 $2 (25... Qf6 26. Rxf6+ $1 gxf6) 26.
         ? `Luar biasa! Terdapat langkah brilian pada partai ini — ${winner} tampil sangat presisi.`
         : `Analisis selesai! ${winner} bermain lebih akurat dalam partai ini.`;
     }
+    document.getElementById("panel-review")?.classList.add("has-analysis");
+    if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
 
     const engBadge = document.getElementById("engine-badge");
     if (engBadge) engBadge.textContent = "Analisis Lokal";
