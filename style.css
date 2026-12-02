@@ -3129,4 +3129,27 @@ body > img.piece-417db {
     min-height: auto !important;
     padding: 20px 14px !important;
   }
+
+  #left-nav {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow-y: auto !important;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  #left-nav .nav-items {
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+  }
+
+  #left-nav .nav-footer {
+    margin-top: 8px;
+    padding-bottom: 12px;
+  }
+
+  .settings-modal-wide {
+    width: 94vw !important;
+    max-height: 88dvh !important;
+    overflow-y: auto !important;
+  }
 }
