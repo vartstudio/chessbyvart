@@ -30,7 +30,7 @@
 
 <!-- Main stylesheet -->
 
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=20261203" />
 
 </head>
 
@@ -933,23 +933,25 @@ RIGHT PANEL (320 px)
 
 <!-- Level Selector -->
 
-<div class="card" id="trainer-level-card">
+<div class="card" id="trainer-level-card"> 
+
 
 <div class="card-header">
 
-<span class="card-title">Tingkat Kesulitan</span>
+<span class="card-title">Rating Elo Bot</span>
+<span class="engine-badge" id="trainer-engine-badge" title="Engine catur Lawan Pelatih">Stockfish</span>
 
 </div>
 
 <div class="level-row">
 
-<input type="range" id="trainer-level" min="1" max="8" value="4" class="level-slider" />
+<input type="range" id="trainer-level" min="1" max="12" value="5" class="level-slider" />
 
-<span class="level-label" id="trainer-level-label">Level 4</span>
+<span class="level-label" id="trainer-level-label">Elo 1200 — Menengah</span>
 
 </div>
 
-<div class="level-desc" id="trainer-level-desc">Pemain menengah</div>
+<div class="level-desc" id="trainer-level-desc">Elo 1200 — Jarang blunder berat, solid menjaga struktur bidak.</div>
 
 </div>
 
@@ -1306,12 +1308,12 @@ SCRIPTS
 <script src="https://cdn.jsdelivr.net/npm/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js" crossorigin="anonymous"></script>
 
 <script src="lichess_puzzles.js"></script>
-<script src="pieces.js"></script>
+<script src="pieces.js?v=20261203"></script>
 <script src="puzzles.js"></script>
-<script src="review.js"></script>
+<script src="review.js?v=20261203"></script>
 <script src="openings.js"></script>
-<script src="trainer.js"></script>
-<script src="app.js"></script>
+<script src="trainer.js?v=20261203"></script>
+<script src="app.js?v=20261203"></script>
 
 
 
