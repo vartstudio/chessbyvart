@@ -169,6 +169,165 @@
     let masterBus = null;
     let woodNoiseBuf = null;
     let enabled = true;
+    let narrationAudio = null;
+    let narrationAudioUnlocked = false;
+    let activeNarrationToken = 0;
+    const missingAudioClips = new Set();
+    const elevenLabsBlobCache = new Map();
+
+    // Konfigurasi default ElevenLabs (Model Eleven v4, Suara Senandika, Stability 80%, Similarity 60%, Clone Strength 0%)
+    const ELEVENLABS_STORAGE_KEY = "vartStudioElevenLabs";
+    const ELEVENLABS_CACHE_NAME = "vart-elevenlabs-v4-senandika";
+    const ELEVENLABS_DEFAULTS = {
+      modelId: "eleven_v4",
+      voiceId: "eESTQeTcGUli0jYysKtx", // Senandika - Young, Confident and Clear
+      voiceName: "Senandika - Young, Confident and Clear",
+      languageCode: "id",
+      stability: 0.8,
+      similarityBoost: 0.6,
+      cloneStrength: 0.0,
+      outputFormat: "mp3_44100_128"
+    };
+
+    function getElevenLabsConfig() {
+      let saved = {};
+      try {
+        saved = JSON.parse(localStorage.getItem(ELEVENLABS_STORAGE_KEY) || "{}") || {};
+      } catch (_) {}
+      return {
+        enabled: saved.enabled !== false,
+        apiKey: typeof saved.apiKey === "string" ? saved.apiKey.trim() : "",
+        voiceId: (typeof saved.voiceId === "string" && saved.voiceId.trim()) ? saved.voiceId.trim() : ELEVENLABS_DEFAULTS.voiceId,
+        proxyUrl: typeof saved.proxyUrl === "string" ? saved.proxyUrl.trim() : "",
+        modelId: ELEVENLABS_DEFAULTS.modelId,
+        stability: ELEVENLABS_DEFAULTS.stability,
+        similarityBoost: ELEVENLABS_DEFAULTS.similarityBoost,
+        cloneStrength: ELEVENLABS_DEFAULTS.cloneStrength
+      };
+    }
+
+    function setElevenLabsConfig(partial) {
+      const current = getElevenLabsConfig();
+      const next = {
+        enabled: partial && typeof partial.enabled === "boolean" ? partial.enabled : current.enabled,
+        apiKey: partial && typeof partial.apiKey === "string" ? partial.apiKey.trim() : current.apiKey,
+        voiceId: (partial && typeof partial.voiceId === "string" && partial.voiceId.trim())
+          ? partial.voiceId.trim()
+          : current.voiceId,
+        proxyUrl: partial && typeof partial.proxyUrl === "string" ? partial.proxyUrl.trim() : current.proxyUrl
+      };
+      try {
+        localStorage.setItem(ELEVENLABS_STORAGE_KEY, JSON.stringify(next));
+      } catch (_) {}
+      return getElevenLabsConfig();
+    }
+
+    function clearElevenLabsCache() {
+      elevenLabsBlobCache.forEach((url) => {
+        try { URL.revokeObjectURL(url); } catch (_) {}
+      });
+      elevenLabsBlobCache.clear();
+      try {
+        if (typeof caches !== "undefined") {
+          caches.delete(ELEVENLABS_CACHE_NAME).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    // Peta teks narasi ke file MP3 ElevenLabs (model eleven_v4, suara Senandika)
+    // Simpan file MP3 di folder: audio/coach/<id>.mp3
+    const NARRATION_CLIP_ENTRIES = [
+      ["opening_01", "Mulailah dengan menguasai pusat papan (e4/d4 untuk Putih, e5/d5 untuk Hitam)."],
+      ["opening_02", "Kembangkan bidak ringan (Knight dan Bishop) sebelum Ratu dan Benteng."],
+      ["opening_03", "Rokade lebih awal untuk melindungi Raja."],
+      ["opening_04", "Jangan memindahkan bidak yang sama dua kali di awal permainan."],
+      ["opening_05", "Hindari menggerakkan Ratu terlalu awal — mudah dikejar."],
+      ["opening_06", "Kontrol kotak pusat e4, e5, d4, d5 dengan pion atau bidak."],
+      ["opening_07", "Hubungkan Benteng Anda sebelum akhir pembukaan."],
+      ["middlegame_01", "Cari taktik: periksa fork, pin, dan skewer di setiap langkah."],
+      ["middlegame_02", "Aktifkan Benteng di kolom terbuka atau semi-terbuka."],
+      ["middlegame_03", "Koordinasikan bidak Anda — pastikan saling mendukung."],
+      ["middlegame_04", "Sebelum melangkah, tanya: 'Apakah lawan saya bisa merespons dengan ancaman?'"],
+      ["middlegame_05", "Bidak yang menguasai kotak lebih banyak lebih bernilai."],
+      ["middlegame_06", "Hindari bidak yang terisolasi atau berganda tanpa kompensasi."],
+      ["middlegame_07", "Rencanakan ke depan setidaknya dua hingga tiga langkah."],
+      ["middlegame_08", "Cari kotak kuat (outpost) untuk Knight Anda."],
+      ["endgame_01", "Raja menjadi bidak aktif di endgame — aktifkan Raja Anda!"],
+      ["endgame_02", "Pion yang lewat (passed pawn) sangat berharga di endgame."],
+      ["endgame_03", "Benteng paling kuat di baris ke-7 lawan."],
+      ["endgame_04", "Dalam endgame Raja vs Raja + Pion, posisi Raja adalah kunci."],
+      ["endgame_05", "Prioritaskan pion lewat yang terhubung atau dilindungi."],
+      ["endgame_06", "Jangan terburu-buru menukar bidak di endgame tanpa kalkulasi."],
+      ["general_01", "Periksa seluruh papan sebelum memilih langkah."],
+      ["general_02", "Tanya diri sendiri: 'Mengapa lawan memainkan langkah itu?'"],
+      ["general_03", "Hindari langkah yang terlihat bagus tetapi tidak memiliki rencana."],
+      ["general_04", "Kesabaran adalah kunci — tunggu kesalahan lawan."],
+      ["general_05", "Setelah lawan bergerak, periksa apakah ada ancaman langsung."],
+      ["general_06", "Bidak yang aktif selalu lebih baik dari bidak yang pasif."],
+      ["go_win_checkmate", "Anda menang dengan skakmat! Selamat! Anda telah menuntaskan permainan dengan langkah kunci yang tajam. Mari kita tinjau kembali permainan dan lihat langkah terbaik Anda."],
+      ["go_win", "Anda menang! Selamat! Anda telah menuntaskan permainan dengan langkah kunci yang tajam. Mari kita tinjau kembali permainan dan lihat langkah terbaik Anda."],
+      ["go_draw", "Permainan berakhir seri. Permainan berakhir seimbang. Mari buka ulasan permainan untuk melihat di mana peluang kemenangan sempat terbuka."],
+      ["go_lose_checkmate", "Anda kalah dengan skakmat. Pertarungan yang bagus, jangan menyerah. Mari bedah permainan di ulasan permainan untuk menemukan momen balik dan langkah terbaik Anda."],
+      ["go_lose", "Permainan selesai. Pertarungan yang bagus, jangan menyerah. Mari bedah permainan di ulasan permainan untuk menemukan momen balik dan langkah terbaik Anda."],
+      ["threat_not_started", "Klik Mulai dulu supaya aku bisa memindai ancaman di papan."],
+      ["threat_check", "Awas Skak! Rajamu sedang terancam, segera lindungi, blokir, atau pindahkan Raja!"],
+      ["threat_safe", "Papan masih aman, fokus rebut pusat dan aktifkan perwira ringan!"],
+      ["threat_capture", "Waspada! Lawan baru saja memakan bidakmu. Periksa apakah ada bidak lain yang menggantung!"],
+      ["threat_move", "Perhatikan langkah terakhir lawan dan jalur baru yang terbuka di papan!"],
+      ["fallback_tip_1", "Kuasai petak pusat dan lindungi Rajamu dengan rokade!"],
+      ["fallback_tip_2", "Kembangkan kuda dan gajah lebih awal sebelum menyerang!"]
+    ];
+
+    function normalizeNarrationKey(text) {
+      return String(text || "")
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+        .replace(/^(Meow!|Tips Kucing:)\s*/i, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    }
+
+    const NARRATION_CLIP_MAP = new Map(
+      NARRATION_CLIP_ENTRIES.map(([id, text]) => [normalizeNarrationKey(text), id])
+    );
+
+    function getNarrationAudio() {
+      if (typeof window === "undefined" || typeof Audio === "undefined") return null;
+      if (!narrationAudio) {
+        narrationAudio = new Audio();
+        narrationAudio.preload = "auto";
+        narrationAudio.playsInline = true;
+      }
+      return narrationAudio;
+    }
+
+    function unlockNarrationAudio() {
+      if (narrationAudioUnlocked) return;
+      const a = getNarrationAudio();
+      if (!a) return;
+      narrationAudioUnlocked = true;
+      try {
+        // WAV hening 44-byte untuk membuka kunci autoplay audio di iOS Safari & Android Chrome
+        a.muted = true;
+        a.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+        const p = a.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            a.pause();
+            a.currentTime = 0;
+            a.muted = false;
+            a.removeAttribute("src");
+          }).catch(() => {
+            a.muted = false;
+            a.removeAttribute("src");
+          });
+        } else {
+          a.muted = false;
+        }
+      } catch (_) {
+        a.muted = false;
+      }
+    }
 
     function getCtx() {
       if (!enabled) return null;
@@ -206,8 +365,10 @@
     if (typeof window !== "undefined") {
       const unlock = () => {
         try { getCtx(); } catch (_) {}
+        try { unlockNarrationAudio(); } catch (_) {}
       };
       window.addEventListener("pointerdown", unlock, { once: true, passive: true });
+      window.addEventListener("touchstart", unlock, { once: true, passive: true });
       window.addEventListener("keydown", unlock, { once: true, passive: true });
     }
 
@@ -371,13 +532,41 @@
       playWarmPianoNote(c, now + 0.36, 174.61, 0.75, 0.24); // F3
     }
 
-    // Narasi Suara Laki-laki Berbahasa Indonesia (Web Speech API — prioritas Microsoft Ardi Natural / suara pria ID)
+    // Narasi Suara Laki-laki Berbahasa Indonesia
+    // Prioritas utama: file MP3 ElevenLabs (eleven_v4 - Senandika) agar konsisten di Handphone & Windows
+    // Fallback otomatis: Web Speech API terkalibrasi khusus Android/iOS (HP) dan Windows
     function stopNarration() {
+      activeNarrationToken += 1;
+      try {
+        if (narrationAudio) {
+          narrationAudio.onplay = null;
+          narrationAudio.onended = null;
+          narrationAudio.onerror = null;
+          narrationAudio.pause();
+          narrationAudio.currentTime = 0;
+        }
+      } catch (_) {}
       try {
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
         }
       } catch (_) {}
+    }
+
+    function detectDevicePlatform() {
+      if (typeof navigator === "undefined") return "windows";
+      const ua = navigator.userAgent || "";
+      if (/android/i.test(ua)) return "android";
+      if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return "ios";
+      return "windows";
+    }
+
+    function cleanTextForSpeech(text) {
+      return String(text || "")
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+        .replace(/([a-h][1-8])\/([a-h][1-8])/gi, "$1 atau $2")
+        .replace(/\s+/g, " ")
+        .trim();
     }
 
     function pickIndonesianMaleVoice() {
@@ -388,40 +577,66 @@
       const idVoices = voices.filter((v) => /^id\b/i.test(v.lang) || /indones/i.test(v.name));
       if (!idVoices.length) return null;
 
-      // Prioritas 1: suara pria Indonesia natural (Microsoft Ardi / Andika / Male)
-      const maleMatch = idVoices.find((v) => /ardi|andika|male|pria|damayanti/i.test(v.name) && !/gadis|female|wanita/i.test(v.name));
+      // Jangan anggap Damayanti/Gadis/Siti sebagai suara pria
+      const femaleRe = /gadis|damayanti|siti|female|wanita|perempuan/i;
+      const explicitMaleRe = /ardi|andika|male|pria|id-id-x-idd|id-id-x-dfz/i;
+
+      const maleMatch = idVoices.find((v) => explicitMaleRe.test(v.name) && !femaleRe.test(v.name));
       if (maleMatch) return maleMatch;
 
-      // Prioritas 2: suara non-perempuan pertama dalam bahasa Indonesia
-      const nonFemale = idVoices.find((v) => !/gadis|female|wanita/i.test(v.name));
+      const nonFemale = idVoices.find((v) => !femaleRe.test(v.name));
       return nonFemale || idVoices[0];
     }
 
-    function speakNarration(text, onStart, onEnd) {
-      if (!enabled || !text || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    function speakWithWebSpeechFallback(text, onStart, onEnd, token) {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        if (typeof onEnd === "function") onEnd();
+        return;
+      }
+      const spokenText = cleanTextForSpeech(text);
+      if (!spokenText) {
+        if (typeof onEnd === "function") onEnd();
+        return;
+      }
       try {
         window.speechSynthesis.cancel();
+        let started = false;
         const runSpeak = () => {
-          const utter = new SpeechSynthesisUtterance(text);
+          if (started || token !== activeNarrationToken) return;
+          started = true;
+          const utter = new SpeechSynthesisUtterance(spokenText);
           utter.lang = "id-ID";
           const voice = pickIndonesianMaleVoice();
-          if (voice) {
-            utter.voice = voice;
-            // Jika suara bawaan ternyata bukan Ardi/pria, turunkan pitch halus agar terdengar maskulin & jelas
-            const isExplicitMale = /ardi|andika|male|pria/i.test(voice.name);
-            utter.pitch = isExplicitMale ? 0.96 : 0.80;
+          const platform = detectDevicePlatform();
+          const isExplicitMale = !!(voice && /ardi|andika|male|pria|id-id-x-idd|id-id-x-dfz/i.test(voice.name));
+
+          if (voice) utter.voice = voice;
+
+          // Kalibrasi pitch & tempo agar konsisten antara Handphone (Android/iOS) dan Windows
+          if (platform === "android") {
+            utter.pitch = isExplicitMale ? 0.95 : 0.78;
+            utter.rate = 0.95;
+          } else if (platform === "ios") {
+            utter.pitch = isExplicitMale ? 0.95 : 0.78;
+            utter.rate = 0.93;
           } else {
-            utter.pitch = 0.84;
+            utter.pitch = isExplicitMale ? 0.96 : 0.80;
+            utter.rate = 0.97;
           }
-          utter.rate = 0.96;
+
           utter.volume = 1.0;
-          utter.onstart = () => { if (typeof onStart === "function") onStart(); };
-          utter.onend = () => { if (typeof onEnd === "function") onEnd(); };
-          utter.onerror = () => { if (typeof onEnd === "function") onEnd(); };
+          utter.onstart = () => {
+            if (token === activeNarrationToken && typeof onStart === "function") onStart();
+          };
+          utter.onend = () => {
+            if (token === activeNarrationToken && typeof onEnd === "function") onEnd();
+          };
+          utter.onerror = () => {
+            if (token === activeNarrationToken && typeof onEnd === "function") onEnd();
+          };
           window.speechSynthesis.speak(utter);
         };
 
-        // Pastikan daftar suara browser sudah termuat
         const loaded = window.speechSynthesis.getVoices();
         if (loaded && loaded.length > 0) {
           runSpeak();
@@ -430,9 +645,241 @@
             window.speechSynthesis.onvoiceschanged = null;
             runSpeak();
           };
-          setTimeout(runSpeak, 180);
+          setTimeout(runSpeak, 200);
+        }
+      } catch (_) {
+        if (typeof onEnd === "function") onEnd();
+      }
+    }
+
+    function playAudioElementSource(src, token, onStart, onEnd, onFail) {
+      const audio = getNarrationAudio();
+      if (!audio) {
+        if (typeof onFail === "function") onFail(new Error("Audio element unavailable"));
+        return;
+      }
+      let failed = false;
+      const failOnce = (err) => {
+        if (failed || token !== activeNarrationToken) return;
+        failed = true;
+        if (typeof onFail === "function") onFail(err);
+      };
+
+      audio.onplay = () => {
+        if (token === activeNarrationToken && typeof onStart === "function") onStart();
+      };
+      audio.onended = () => {
+        if (token === activeNarrationToken && typeof onEnd === "function") onEnd();
+      };
+      audio.onerror = () => failOnce(new Error("Audio load error"));
+
+      try {
+        audio.muted = false;
+        audio.volume = 1.0;
+        audio.src = src;
+        audio.currentTime = 0;
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch((err) => {
+            if (err && err.name === "NotAllowedError") {
+              if (token === activeNarrationToken && typeof onEnd === "function") onEnd();
+              return;
+            }
+            failOnce(err);
+          });
+        }
+      } catch (err) {
+        failOnce(err);
+      }
+    }
+
+    async function fetchElevenLabsAudioUrl(spokenText, cfg) {
+      const voiceId = cfg.voiceId || ELEVENLABS_DEFAULTS.voiceId;
+      const cacheKey = `${voiceId}|${ELEVENLABS_DEFAULTS.modelId}|0.8|0.6|0.0|${spokenText}`;
+      if (elevenLabsBlobCache.has(cacheKey)) {
+        return elevenLabsBlobCache.get(cacheKey);
+      }
+
+      const cacheReqUrl = `https://vart-cache.local/elevenlabs/${encodeURIComponent(cacheKey)}`;
+      try {
+        if (typeof caches !== "undefined") {
+          const cache = await caches.open(ELEVENLABS_CACHE_NAME);
+          const hit = await cache.match(cacheReqUrl);
+          if (hit) {
+            const blob = await hit.blob();
+            const objUrl = URL.createObjectURL(blob);
+            elevenLabsBlobCache.set(cacheKey, objUrl);
+            return objUrl;
+          }
         }
       } catch (_) {}
+
+      let resp;
+      if (cfg.proxyUrl) {
+        resp = await fetch(cfg.proxyUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "audio/mpeg" },
+          body: JSON.stringify({
+            text: spokenText,
+            voice_id: voiceId,
+            model_id: ELEVENLABS_DEFAULTS.modelId,
+            language_code: ELEVENLABS_DEFAULTS.languageCode,
+            output_format: ELEVENLABS_DEFAULTS.outputFormat,
+            voice_settings: {
+              stability: ELEVENLABS_DEFAULTS.stability,
+              similarity_boost: ELEVENLABS_DEFAULTS.similarityBoost,
+              clone_strength: ELEVENLABS_DEFAULTS.cloneStrength
+            }
+          })
+        });
+      } else {
+        const ttsUrl = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${ELEVENLABS_DEFAULTS.outputFormat}`;
+        resp = await fetch(ttsUrl, {
+          method: "POST",
+          headers: {
+            "xi-api-key": cfg.apiKey,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg"
+          },
+          body: JSON.stringify({
+            text: spokenText,
+            model_id: ELEVENLABS_DEFAULTS.modelId,
+            language_code: ELEVENLABS_DEFAULTS.languageCode,
+            voice_settings: {
+              stability: ELEVENLABS_DEFAULTS.stability,
+              similarity_boost: ELEVENLABS_DEFAULTS.similarityBoost,
+              clone_strength: ELEVENLABS_DEFAULTS.cloneStrength
+            }
+          })
+        });
+      }
+
+      if (!resp || !resp.ok) {
+        let detail = resp ? `HTTP ${resp.status}` : "Network error";
+        try {
+          const errJson = await resp.json();
+          if (errJson && errJson.detail) {
+            detail = typeof errJson.detail === "string"
+              ? errJson.detail
+              : (errJson.detail.message || detail);
+          }
+        } catch (_) {}
+        throw new Error(detail);
+      }
+
+      const blob = await resp.blob();
+      try {
+        if (typeof caches !== "undefined") {
+          const cache = await caches.open(ELEVENLABS_CACHE_NAME);
+          await cache.put(cacheReqUrl, new Response(blob, { headers: { "Content-Type": "audio/mpeg" } }));
+        }
+      } catch (_) {}
+
+      const objUrl = URL.createObjectURL(blob);
+      elevenLabsBlobCache.set(cacheKey, objUrl);
+      return objUrl;
+    }
+
+    function speakNarration(text, onStart, onEnd, options) {
+      if (!enabled || !text) return;
+      stopNarration();
+      const token = activeNarrationToken;
+      unlockNarrationAudio();
+
+      const cfg = getElevenLabsConfig();
+      const hasLiveElevenLabs = !!(cfg.enabled && (cfg.apiKey || cfg.proxyUrl));
+      const explicitId = options && options.clipId ? String(options.clipId) : null;
+      const fallbackClipId = options && options.fallbackClipId ? String(options.fallbackClipId) : null;
+      const forceLive = !!(options && options.forceLive);
+      const onStatus = options && typeof options.onStatus === "function" ? options.onStatus : null;
+      const exactClipId = explicitId || NARRATION_CLIP_MAP.get(normalizeNarrationKey(text)) || null;
+
+      const tryWebSpeech = () => {
+        if (token !== activeNarrationToken) return;
+        if (onStatus) onStatus("fallback", "Memutar suara bawaan perangkat (fallback)");
+        speakWithWebSpeechFallback(text, onStart, onEnd, token);
+      };
+
+      const tryStaticClip = (cid, onMissing) => {
+        if (!cid || missingAudioClips.has(cid)) {
+          onMissing();
+          return;
+        }
+        playAudioElementSource(
+          `audio/coach/${cid}.mp3`,
+          token,
+          () => {
+            if (onStatus) onStatus("static", "Memutar audio ElevenLabs v4 (Senandika)");
+            if (typeof onStart === "function") onStart();
+          },
+          onEnd,
+          () => {
+            missingAudioClips.add(cid);
+            onMissing();
+          }
+        );
+      };
+
+      const tryLiveElevenLabs = (onFail) => {
+        if (!hasLiveElevenLabs) {
+          onFail(new Error("API Key ElevenLabs belum diatur"));
+          return;
+        }
+        const spokenText = cleanTextForSpeech(text);
+        if (!spokenText) {
+          if (typeof onEnd === "function") onEnd();
+          return;
+        }
+        if (onStatus) onStatus("loading", "Menghubungkan ke ElevenLabs v4 (Senandika)...");
+        fetchElevenLabsAudioUrl(spokenText, cfg)
+          .then((objUrl) => {
+            if (token !== activeNarrationToken) return;
+            playAudioElementSource(
+              objUrl,
+              token,
+              () => {
+                if (onStatus) onStatus("live", "Memutar ElevenLabs v4 — Senandika (80 / 60 / 0)");
+                if (typeof onStart === "function") onStart();
+              },
+              onEnd,
+              (err) => onFail(err)
+            );
+          })
+          .catch((err) => {
+            if (token !== activeNarrationToken) return;
+            onFail(err);
+          });
+      };
+
+      // Prioritas 1: File MP3 ElevenLabs statis (audio/coach/<id>.mp3) jika bukan tes live paksa
+      if (!forceLive && exactClipId && !missingAudioClips.has(exactClipId)) {
+        tryStaticClip(exactClipId, () => {
+          tryLiveElevenLabs(() => tryWebSpeech());
+        });
+        return;
+      }
+
+      // Prioritas 2: ElevenLabs v4 Live API / Proxy (Senandika, 80 / 60 / 0)
+      if (hasLiveElevenLabs) {
+        tryLiveElevenLabs((err) => {
+          if (onStatus) onStatus("error", `ElevenLabs gagal (${err && err.message ? err.message : "CORS/jaringan"})`);
+          if (!forceLive && fallbackClipId) {
+            tryStaticClip(fallbackClipId, tryWebSpeech);
+          } else {
+            tryWebSpeech();
+          }
+        });
+        return;
+      }
+
+      // Prioritas 3: Klip statis cadangan (mis. untuk pesan ancaman dinamis tanpa API key)
+      if (!forceLive && fallbackClipId && !missingAudioClips.has(fallbackClipId)) {
+        tryStaticClip(fallbackClipId, tryWebSpeech);
+        return;
+      }
+
+      // Prioritas 4: Web Speech terkalibrasi (Android / iOS / Windows)
+      tryWebSpeech();
     }
 
     // Pilih suara otomatis berdasarkan objek langkah chess.js
@@ -475,7 +922,11 @@
       playWrong,
       playForMove,
       speakNarration,
-      stopNarration
+      stopNarration,
+      getElevenLabsConfig,
+      setElevenLabsConfig,
+      clearElevenLabsCache,
+      ELEVENLABS_DEFAULTS
     };
   })();
 
