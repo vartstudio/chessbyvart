@@ -1165,6 +1165,12 @@
       clearReviewOverlays();
       if (boardNav) boardNav.classList.add("hidden");
       if (evalBar) evalBar.classList.add("hidden");
+      if (window.trainerState) {
+        window.trainerState.onEngineStatus = updateTrainerEngineBadge;
+      }
+      if (typeof window.preloadTrainerEngine === "function") {
+        window.preloadTrainerEngine();
+      }
 
       setTimeout(() => {
         if (window.trainerState && window.trainerState.isActive && window.trainerState.game) {
@@ -1174,7 +1180,7 @@
           setStatus(window.getTrainerStatus ? window.getTrainerStatus() : "Permainan melawan pelatih aktif.", "info");
         } else {
           ensureBoard("start", "white", false);
-          setStatus("Mode Lawan Pelatih: pilih sisi & level di panel kanan, lalu klik Mulai.", "info");
+          setStatus("Mode Lawan Pelatih: pilih sisi & rating Elo, lalu klik Mulai.", "info");
         }
       }, 40);
     } else if (mode === "openings") {
@@ -1737,6 +1743,26 @@
     }
   }
 
+  function updateTrainerEngineBadge(status, name) {
+    const badge = document.getElementById("trainer-engine-badge");
+    if (!badge) return;
+    badge.classList.remove("engine-verified", "engine-loading");
+    if (status === "stockfish") {
+      badge.textContent = "⚡ Stockfish Aktif";
+      badge.title = `Engine terverifikasi: ${name || "Stockfish UCI"} (Web Worker)`;
+      badge.classList.add("engine-verified");
+    } else if (status === "loading") {
+      badge.textContent = "Memuat Stockfish…";
+      badge.title = "Menghubungkan ke mesin catur Stockfish (Web Worker)...";
+      badge.classList.add("engine-loading");
+    } else if (status === "fallback") {
+      badge.textContent = "Mode Lokal";
+      badge.title = "Stockfish CDN tidak terjangkau; memakai mesin lokal cepat";
+    } else {
+      badge.textContent = "Stockfish";
+    }
+  }
+
   function startTrainerSession() {
     if (typeof window.initTrainer !== "function") return;
     clearTrainerKingBadges();
@@ -1749,10 +1775,13 @@
     });
     if (side === "random") side = Math.random() < 0.5 ? "white" : "black";
     const playerSide = side === "black" ? "b" : "w";
-    const level = parseInt(document.getElementById("trainer-level")?.value || "4", 10);
+    const level = parseInt(document.getElementById("trainer-level")?.value || "5", 10);
 
     ensureBoard("start", side, false);
     trainerSelectedSquare = null;
+    if (window.trainerState) {
+      window.trainerState.onEngineStatus = updateTrainerEngineBadge;
+    }
     window.initTrainer(board, playerSide, level, () => {
       updateTrainerCoachUI();
     });
@@ -1763,6 +1792,9 @@
       window.trainerState.onGameOver = (result) => {
         updateTrainerCoachUI();
         setTimeout(() => showTrainerGameOverModal(result), 260);
+      if (window.trainerState.engineStatus && window.trainerState.engineStatus !== "idle") {
+        updateTrainerEngineBadge(window.trainerState.engineStatus, window.trainerState.engineName);
+      }
       };
     }
     updateTrainerCoachUI();
@@ -3009,13 +3041,22 @@
       r.addEventListener("change", (e) => { tempSettings.displayTheme = e.target.value; applyPreviewSettings(tempSettings); });
     });
 
-    // Trainer & Openings buttons
-    document.getElementById("trainer-level")?.addEventListener("input", function () {
-      const lv = parseInt(this.value, 10);
+    // Trainer & Openings buttons (12-tier Elo 400–2800)
+    const syncTrainerLevelLabel = (lv) => {
       const info = (window.TRAINER_LEVELS || []).find((l) => l.level === lv);
-      setText("trainer-level-label", `Level ${lv}${info ? " — " + info.name : ""}`);
+      setText("trainer-level-label", info ? `Elo ${info.elo} — ${info.name}` : `Level ${lv}`);
       setText("trainer-level-desc", info ? info.description : "");
-    });
+      if (window.trainerState && info) {
+        window.trainerState.currentLevel = info.level;
+      }
+    };
+    const trainerLevelEl = document.getElementById("trainer-level");
+    if (trainerLevelEl) {
+      syncTrainerLevelLabel(parseInt(trainerLevelEl.value || "5", 10));
+      trainerLevelEl.addEventListener("input", function () {
+        syncTrainerLevelLabel(parseInt(this.value, 10));
+      });
+    }
     document.getElementById("trainer-start-btn")?.addEventListener("click", startTrainerSession);
     document.getElementById("trainer-resign-btn")?.addEventListener("click", () => {
       if (typeof window.resignTrainer === "function") window.resignTrainer();
