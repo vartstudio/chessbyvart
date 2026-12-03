@@ -3296,14 +3296,20 @@ body > img.piece-417db {
     height: min(220px, 66vw) !important;
     flex-shrink: 0 !important;
   }
+  /* Sembunyikan gelembung status di bawah papan untuk mode Lawan Pelatih, Belajar Opening & Ulasan Game (khusus HP) */
+  body[data-active-mode="trainer"] #board-status,
+  body[data-active-mode="openings"] #board-status,
+  body[data-active-mode="review"] #board-status {
+    display: none !important;
+  }
 }
 
-/* Mobile-only (≤ 720px): Catatan Pelatih Kucing langsung di bawah papan di semua mode */
+/* Mobile-only (≤ 720px): Hamburger rapi di atas papan, eval bar horizontal di bawah papan, Pelatih Kucing langsung di bawah papan */
 @media (max-width: 720px) {
   #board-area {
     height: auto !important;
     justify-content: flex-start !important;
-    padding: 42px 8px 6px !important;
+    padding: 38px 8px 6px !important;
   }
 
   .hamburger {
@@ -3312,21 +3318,19 @@ body > img.piece-417db {
     padding: 6px !important;
   }
 
-  /* Logo chessbyvart di bar atas papan (khusus HP) */
+  /* Logo Chessbyvart ramping sejajar di samping titik tiga (khusus HP) */
   .mobile-top-brand {
     display: inline-flex !important;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
     position: absolute;
-    top: 5px;
-    left: 50%;
-    transform: translateX(-50%);
-    height: 32px;
-    padding: 0 12px 0 7px;
-    background: linear-gradient(135deg, rgba(36, 33, 28, 0.94), rgba(22, 20, 17, 0.94));
-    border: 1px solid rgba(212, 175, 55, 0.36);
-    border-radius: 999px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    top: 6px;
+    left: 44px;
+    height: 28px;
+    padding: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
     cursor: pointer;
     z-index: 48;
     white-space: nowrap;
@@ -3334,43 +3338,29 @@ body > img.piece-417db {
 
   .mobile-brand-icon {
     flex-shrink: 0;
-    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+    display: block;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
   }
 
   .mobile-brand-wordmark {
-    font-size: 14.5px;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.03em;
     line-height: 1;
     display: inline-flex;
     align-items: baseline;
   }
 
   .mobile-brand-wordmark .mb-chess {
+    font-size: 16.5px;
     font-weight: 800;
-    color: #f6f3ec;
-  }
-
-  .mobile-brand-wordmark .mb-by {
-    font-weight: 600;
-    font-style: italic;
-    font-size: 12.5px;
-    color: #d4af37;
-    margin: 0 1.5px;
+    color: #ffffff;
   }
 
   .mobile-brand-wordmark .mb-vart {
-    font-weight: 900;
-    background: linear-gradient(90deg, #b4e87e 0%, #f5d061 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #9cd065;
+    margin-left: 0.5px;
   }
-
-  /* Sembunyikan gelembung status di bawah papan untuk semua mode kecuali Teka-Teki (khusus HP) */
-  body:not([data-active-mode="puzzles"]) #board-status {
-    display: none !important;
-  }
-
   /* Bar indikator evaluasi horizontal persis di bawah papan */
   #board-frame {
     flex-direction: column !important;
