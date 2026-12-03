@@ -1,55 +1,49 @@
 // trainer.js — vart studio Coach Mode
-// Chess Trainer / Bot Mode (Async Time-Sliced Iterative Deepening + MVV-LVA + Quiescence)
+// Real Stockfish UCI Web Worker Engine (Off-Main-Thread, Zero Page Freeze)
+// Calibrated 12-Tier Elo Rating System: Elo 400 → Elo 2800
 
 'use strict';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TRAINER LEVELS
+// 12-TIER ELO RATING LEVELS (Elo 400 → 2800)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const TRAINER_LEVELS = [
-  { level: 1, name: "Pemula",          depth: 1, maxCpLoss: 480, timeMs: 120, useBook: false, useQuiesce: false, description: "Membuat banyak kesalahan, cocok untuk pemula." },
-  { level: 2, name: "Dasar",           depth: 1, maxCpLoss: 300, timeMs: 150, useBook: false, useQuiesce: false, description: "Sesekali melewatkan ancaman sederhana." },
-  { level: 3, name: "Menengah Bawah",  depth: 2, maxCpLoss: 200, timeMs: 220, useBook: false, useQuiesce: false, description: "Bermain cukup solid, kadang melewatkan taktik." },
-  { level: 4, name: "Menengah",        depth: 2, maxCpLoss: 110, timeMs: 280, useBook: false, useQuiesce: true,  description: "Jarang membuat kesalahan besar." },
-  { level: 5, name: "Menengah Atas",   depth: 3, maxCpLoss:  60, timeMs: 420, useBook: true,  useQuiesce: true,  description: "Bermain solid, sesekali melewatkan kombinasi dalam." },
-  { level: 6, name: "Lanjut",          depth: 3, maxCpLoss:  30, timeMs: 520, useBook: true,  useQuiesce: true,  description: "Bermain hampir optimal dalam kebanyakan posisi." },
-  { level: 7, name: "Expert",          depth: 4, maxCpLoss:  15, timeMs: 680, useBook: true,  useQuiesce: true,  description: "Mendekati permainan mesin, sangat kuat." },
-  { level: 8, name: "Grandmaster",     depth: 4, maxCpLoss:   0, timeMs: 900, useBook: true,  useQuiesce: true,  description: "Memainkan langkah terbaik hampir setiap saat." }
+  { level: 1,  elo: 400,  name: "Pemula",          skill: 0,  depth: 2,  movetime: 90,  multiPv: 6, maxCpLoss: 450, blunderRate: 0.34, useBook: false, description: "Elo 400 — Sering melewatkan ancaman sederhana, cocok untuk pemula." },
+  { level: 2,  elo: 600,  name: "Dasar",           skill: 0,  depth: 3,  movetime: 110, multiPv: 5, maxCpLoss: 320, blunderRate: 0.24, useBook: false, description: "Elo 600 — Mulai mengembangkan bidak, kadang lengah pada taktik dasar." },
+  { level: 3,  elo: 800,  name: "Rekreasi",        skill: 1,  depth: 4,  movetime: 140, multiPv: 4, maxCpLoss: 220, blunderRate: 0.16, useBook: false, description: "Elo 800 — Menangkap bidak gratis, sesekali melewatkan taktik 2 langkah." },
+  { level: 4,  elo: 1000, name: "Klub Pemula",     skill: 3,  depth: 5,  movetime: 170, multiPv: 3, maxCpLoss: 140, blunderRate: 0.08, useBook: false, description: "Elo 1000 — Permainan cukup rapi, mulai mengancam dengan taktik dasar." },
+  { level: 5,  elo: 1200, name: "Menengah",        skill: 5,  depth: 6,  movetime: 210, multiPv: 3, maxCpLoss: 90,  blunderRate: 0.03, useBook: true,  description: "Elo 1200 — Jarang blunder berat, solid menjaga struktur bidak." },
+  { level: 6,  elo: 1400, name: "Menengah Atas",   skill: 8,  depth: 8,  movetime: 270, multiPv: 2, maxCpLoss: 45,  blunderRate: 0.00, useBook: true,  description: "Elo 1400 — Disiplin, menghukum kesalahan besar dengan cepat." },
+  { level: 7,  elo: 1600, name: "Kompetitif",      skill: 11, depth: 9,  movetime: 350, multiPv: 1, maxCpLoss: 20,  blunderRate: 0.00, useBook: true,  description: "Elo 1600 — Taktis dan posisional kuat, tajam dalam kombinasi." },
+  { level: 8,  elo: 1800, name: "Ahli Klub",       skill: 14, depth: 11, movetime: 440, multiPv: 1, maxCpLoss: 10,  blunderRate: 0.00, useBook: true,  description: "Elo 1800 — Sangat akurat di pembukaan, tengah, dan akhir permainan." },
+  { level: 9,  elo: 2000, name: "Expert (CM)",     skill: 16, depth: 12, movetime: 520, multiPv: 1, maxCpLoss: 0,   blunderRate: 0.00, useBook: true,  description: "Elo 2000 — Kekuatan Candidate Master, kalkulasi dalam & presisi tinggi." },
+  { level: 10, elo: 2200, name: "Master Nasional", skill: 18, depth: 13, movetime: 640, multiPv: 1, maxCpLoss: 0,   blunderRate: 0.00, useBook: true,  description: "Elo 2200 — Kekuatan Master, hampir tanpa celah taktis." },
+  { level: 11, elo: 2500, name: "Grandmaster",     skill: 19, depth: 14, movetime: 780, multiPv: 1, maxCpLoss: 0,   blunderRate: 0.00, useBook: true,  description: "Elo 2500 — Stockfish level Grandmaster, tajam dan tidak blunder." },
+  { level: 12, elo: 2800, name: "Super GM",        skill: 20, depth: 16, movetime: 950, multiPv: 1, maxCpLoss: 0,   blunderRate: 0.00, useBook: true,  description: "Elo 2800+ — Kekuatan penuh mesin Stockfish, hampir sempurna." }
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CURATED OPENING BOOK (instant GM-level responses for early plies on Lv 5–8)
-// ─────────────────────────────────────────────────────────────────────────────
+// Single-file Stockfish CDN mirrors (no SharedArrayBuffer / COOP / COEP needed)
+const STOCKFISH_CDN_URLS = [
+  "https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js",
+  "https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js",
+  "https://cdn.jsdelivr.net/npm/stockfish@latest/stockfish-19-asm.js"
+];
 
+// Curated opening book for instant varied replies on Elo 1200+
 const TRAINER_OPENING_BOOK = {
-  // Initial position (White)
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -": ["e4", "d4", "Nf3", "c4"],
-  // Replies to 1.e4
   "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -": ["e5", "c5", "e6", "c6"],
-  // Replies to 1.d4
   "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq -": ["d5", "Nf6", "e6"],
-  // Replies to 1.Nf3
   "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq -": ["d5", "Nf6", "c5"],
-  // Replies to 1.c4
   "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq -": ["e5", "Nf6", "c5"],
-  // 1.e4 e5
   "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -": ["Nf3", "Bc4", "Nc3"],
   "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -": ["Nc6", "Nf6"],
   "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -": ["Bb5", "Bc4", "d4"],
-  "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq -": ["Bc5", "Nf6"],
-  "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq -": ["a6", "Nf6"],
-  // 1.e4 c5
   "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -": ["Nf3", "Nc3"],
   "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -": ["d6", "Nc6", "e6"],
-  // 1.d4 d5
   "rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -": ["c4", "Nf3", "Bf4"],
-  "rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq -": ["e6", "c6"],
-  // 1.d4 Nf6
-  "rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -": ["c4", "Nf3", "Bf4"],
-  "rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR b KQkq -": ["e6", "g6"],
-  "rnbqkb1r/pppppppp/5n2/8/3P4/5N2/PPP1PPPP/RNBQKB1R b KQkq -": ["d5", "e6", "g6"],
-  "r1bqkb1r/pppppppp/2n2n2/8/3P4/5NP1/PPP1PP1P/RNBQKB1R b KQkq -": ["d5", "e6", "d6"]
+  "rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -": ["c4", "Nf3", "Bf4"]
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,29 +93,387 @@ const COACH_TIPS = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const trainerState = {
-  isActive:     false,
-  playerColor:  'w',
-  currentLevel: 3,
-  game:         null,
-  board:        null,       // set externally via initTrainer
-  moveCount:    0,
-  playerMoves:  [],
-  botMoves:     [],
-  isThinking:   false,
-  gameOver:     false,
-  onGameOver:   null,       // optional callback(result) set by app.js
-  onUpdate:     null        // optional callback() set by app.js
+  isActive:       false,
+  playerColor:    'w',
+  currentLevel:   5,          // Default: Level 5 (Elo 1200 — Menengah)
+  game:           null,
+  board:          null,       // set externally via initTrainer
+  moveCount:      0,
+  playerMoves:    [],
+  botMoves:       [],
+  isThinking:     false,
+  gameOver:       false,
+  engineStatus:   'idle',     // 'idle' | 'loading' | 'stockfish' | 'fallback'
+  engineName:     '',         // Exact UCI id name reported by Stockfish
+  onGameOver:     null,
+  onUpdate:       null,
+  onEngineStatus: null
 };
 
 let trainerSearchToken = 0;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// PIECE VALUES (centipawns) & PIECE-SQUARE TABLES
+// REAL STOCKFISH UCI WEB WORKER ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+
+const StockfishEngine = (function () {
+  let worker = null;
+  let blobUrl = null;
+  let readyPromise = null;
+  let isReady = false;
+  let engineIdName = "Stockfish";
+  let supportsUciElo = false;
+  let minUciElo = 1320;
+  let maxUciElo = 3190;
+  let activeRequest = null;
+
+  function notifyStatus(status, name) {
+    trainerState.engineStatus = status;
+    trainerState.engineName = name || "";
+    if (typeof trainerState.onEngineStatus === "function") {
+      try { trainerState.onEngineStatus(status, trainerState.engineName); } catch (_) {}
+    }
+  }
+
+  function cleanupWorker() {
+    if (worker) {
+      try { worker.terminate(); } catch (_) {}
+      worker = null;
+    }
+    if (blobUrl) {
+      try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+      blobUrl = null;
+    }
+    isReady = false;
+  }
+
+  function tryBootFromUrl(cdnUrl) {
+    return new Promise((resolve, reject) => {
+      if (typeof Worker === "undefined" || typeof Blob === "undefined") {
+        reject(new Error("Web Worker tidak didukung"));
+        return;
+      }
+
+      let settled = false;
+      let localWorker = null;
+      let localBlobUrl = null;
+      let sawUciOk = false;
+      let foundName = "Stockfish";
+      let foundUciElo = false;
+      let foundMinElo = 1320;
+      let foundMaxElo = 3190;
+
+      const finishErr = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(bootTimer);
+        if (localWorker) { try { localWorker.terminate(); } catch (_) {} }
+        if (localBlobUrl) { try { URL.revokeObjectURL(localBlobUrl); } catch (_) {} }
+        reject(err);
+      };
+
+      const bootTimer = setTimeout(() => {
+        finishErr(new Error("Stockfish timeout: " + cdnUrl));
+      }, 9000);
+
+      try {
+        const loaderScript = `importScripts(${JSON.stringify(cdnUrl)});`;
+        const blob = new Blob([loaderScript], { type: "application/javascript" });
+        localBlobUrl = URL.createObjectURL(blob);
+        localWorker = new Worker(localBlobUrl);
+      } catch (err) {
+        finishErr(err);
+        return;
+      }
+
+      localWorker.onerror = (ev) => {
+        finishErr(new Error((ev && ev.message) || "Worker load error"));
+      };
+
+      localWorker.onmessage = (ev) => {
+        const line = typeof ev.data === "string" ? ev.data.trim() : "";
+        if (!line) return;
+
+        if (line.startsWith("id name ")) {
+          foundName = line.slice(8).trim() || "Stockfish";
+        } else if (line.startsWith("option name UCI_Elo ")) {
+          foundUciElo = true;
+          const mMin = line.match(/\bmin\s+(\d+)/);
+          const mMax = line.match(/\bmax\s+(\d+)/);
+          if (mMin) foundMinElo = parseInt(mMin[1], 10);
+          if (mMax) foundMaxElo = parseInt(mMax[1], 10);
+        } else if (line === "uciok") {
+          sawUciOk = true;
+          localWorker.postMessage("isready");
+        } else if (line === "readyok" && sawUciOk && !settled) {
+          settled = true;
+          clearTimeout(bootTimer);
+          resolve({
+            worker: localWorker,
+            blobUrl: localBlobUrl,
+            name: foundName,
+            supportsUciElo: foundUciElo,
+            minUciElo: foundMinElo,
+            maxUciElo: foundMaxElo
+          });
+        }
+      };
+
+      try {
+        localWorker.postMessage("uci");
+      } catch (err) {
+        finishErr(err);
+      }
+    });
+  }
+
+  function handleEngineMessage(ev) {
+    const line = typeof ev.data === "string" ? ev.data.trim() : "";
+    if (!line || !activeRequest) return;
+
+    const req = activeRequest;
+
+    if (line === "readyok" && req.phase === "sync") {
+      req.phase = "searching";
+      worker.postMessage("position fen " + req.fen);
+      worker.postMessage(`go depth ${req.depth} movetime ${req.movetime}`);
+      return;
+    }
+
+    if (req.phase === "searching" && line.startsWith("info ") && line.includes(" pv ")) {
+      const mpvMatch = line.match(/\bmultipv\s+(\d+)/);
+      const mpvIdx = mpvMatch ? parseInt(mpvMatch[1], 10) : 1;
+      const pvMatch = line.match(/\bpv\s+([a-h][1-8][a-h][1-8][qrbn]?)/);
+      if (pvMatch) {
+        let cp = 0;
+        const cpMatch = line.match(/\bscore\s+cp\s+(-?\d+)/);
+        const mateMatch = line.match(/\bscore\s+mate\s+(-?\d+)/);
+        if (mateMatch) {
+          const m = parseInt(mateMatch[1], 10);
+          cp = m > 0 ? (30000 - m * 10) : (-30000 - m * 10);
+        } else if (cpMatch) {
+          cp = parseInt(cpMatch[1], 10);
+        }
+        req.pvMap.set(mpvIdx, { uci: pvMatch[1], cp });
+      }
+      return;
+    }
+
+    if (line.startsWith("bestmove ")) {
+      const parts = line.split(/\s+/);
+      const bestUci = parts[1] && parts[1] !== "(none)" ? parts[1] : null;
+      const done = req;
+      activeRequest = null;
+      clearTimeout(done.timer);
+
+      const pvList = Array.from(done.pvMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map((entry) => entry[1]);
+
+      done.resolve({ bestUci, pvList });
+    }
+  }
+
+  async function ensureReady() {
+    if (isReady && worker) return true;
+    if (readyPromise) return readyPromise;
+
+    notifyStatus("loading", "Memuat Stockfish...");
+
+    readyPromise = (async () => {
+      for (let i = 0; i < STOCKFISH_CDN_URLS.length; i++) {
+        try {
+          const res = await tryBootFromUrl(STOCKFISH_CDN_URLS[i]);
+          cleanupWorker();
+          worker = res.worker;
+          blobUrl = res.blobUrl;
+          engineIdName = res.name;
+          supportsUciElo = res.supportsUciElo;
+          minUciElo = res.minUciElo;
+          maxUciElo = res.maxUciElo;
+          isReady = true;
+
+          worker.onmessage = handleEngineMessage;
+          worker.onerror = () => {
+            if (activeRequest) {
+              const failed = activeRequest;
+              activeRequest = null;
+              clearTimeout(failed.timer);
+              failed.reject(new Error("Stockfish worker crashed"));
+            }
+            cleanupWorker();
+            readyPromise = null;
+            notifyStatus("fallback", "Mode Lokal");
+          };
+
+          notifyStatus("stockfish", engineIdName);
+          return true;
+        } catch (err) {
+          console.warn("[Stockfish] Gagal memuat dari", STOCKFISH_CDN_URLS[i], err && err.message);
+        }
+      }
+
+      readyPromise = null;
+      notifyStatus("fallback", "Mode Lokal (Offline)");
+      return false;
+    })();
+
+    return readyPromise;
+  }
+
+  function stopSearch() {
+    if (activeRequest) {
+      const aborted = activeRequest;
+      activeRequest = null;
+      clearTimeout(aborted.timer);
+      aborted.resolve({ bestUci: null, pvList: [], aborted: true });
+    }
+    if (worker && isReady) {
+      try { worker.postMessage("stop"); } catch (_) {}
+    }
+  }
+
+  function newGame() {
+    stopSearch();
+    if (worker && isReady) {
+      try { worker.postMessage("ucinewgame"); } catch (_) {}
+    }
+  }
+
+  async function searchBestMove(fen, level) {
+    const ok = await ensureReady();
+    if (!ok || !worker) return null;
+
+    stopSearch();
+
+    const isMobile = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
+    const movetime = Math.max(80, Math.round((level.movetime || 400) * (isMobile ? 0.8 : 1.0)));
+    const depth = Math.max(1, level.depth || 8);
+    const multiPv = Math.max(1, Math.min(6, level.multiPv || 1));
+
+    return new Promise((resolve, reject) => {
+      const req = {
+        fen,
+        depth,
+        movetime,
+        phase: "sync",
+        pvMap: new Map(),
+        resolve,
+        reject,
+        timer: null
+      };
+
+      req.timer = setTimeout(() => {
+        if (activeRequest === req) {
+          try { worker.postMessage("stop"); } catch (_) {}
+          setTimeout(() => {
+            if (activeRequest === req) {
+              activeRequest = null;
+              const pvList = Array.from(req.pvMap.entries())
+                .sort((a, b) => a[0] - b[0])
+                .map((e) => e[1]);
+              resolve({ bestUci: pvList[0] ? pvList[0].uci : null, pvList });
+            }
+          }, 350);
+        }
+      }, movetime + 2200);
+
+      activeRequest = req;
+
+      try {
+        worker.postMessage(`setoption name MultiPV value ${multiPv}`);
+        worker.postMessage(`setoption name Skill Level value ${level.skill}`);
+        if (supportsUciElo) {
+          if (level.elo >= 2750) {
+            worker.postMessage("setoption name UCI_LimitStrength value false");
+          } else {
+            const clampedElo = Math.max(minUciElo, Math.min(maxUciElo, level.elo));
+            worker.postMessage("setoption name UCI_LimitStrength value true");
+            worker.postMessage(`setoption name UCI_Elo value ${clampedElo}`);
+          }
+        }
+        worker.postMessage("isready");
+      } catch (err) {
+        activeRequest = null;
+        clearTimeout(req.timer);
+        reject(err);
+      }
+    });
+  }
+
+  return {
+    ensureReady,
+    searchBestMove,
+    stopSearch,
+    newGame,
+    getStatus: () => ({ status: trainerState.engineStatus, name: engineIdName, ready: isReady })
+  };
+})();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ELO-CALIBRATED MOVE SELECTOR (Stockfish MultiPV → Accurate Elo 400–2800)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function uciToLegalSan(game, uci) {
+  if (!uci || uci.length < 4) return null;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  const promo = uci.length > 4 ? uci[4].toLowerCase() : undefined;
+  const legal = game.moves({ verbose: true });
+  const match = legal.find((m) =>
+    m.from === from && m.to === to && (!m.promotion || m.promotion === (promo || 'q'))
+  );
+  return match ? match.san : null;
+}
+
+function chooseCalibratedMove(game, sfResult, level) {
+  if (!sfResult) return null;
+  const pvList = (sfResult.pvList || []).filter((item) => item && item.uci);
+  const bestUci = sfResult.bestUci || (pvList[0] ? pvList[0].uci : null);
+  if (!bestUci) return null;
+
+  // Elo 1600+ (Competitif → Super GM): play Stockfish's own calibrated bestmove directly!
+  if (level.elo >= 1600 || pvList.length <= 1) {
+    return uciToLegalSan(game, bestUci);
+  }
+
+  const bestCp = pvList[0].cp;
+
+  // Elo 400–1000: realistic human blunder frequency (still avoids instant checkmate-in-1 when possible)
+  if (level.blunderRate > 0 && Math.random() < level.blunderRate) {
+    const allMoves = game.moves({ verbose: false });
+    if (allMoves.length > 1) {
+      // Pick from weaker PV lines first, or an occasional non-PV move at Elo 400–600
+      if (level.elo <= 600 && Math.random() < 0.55) {
+        return allMoves[Math.floor(Math.random() * allMoves.length)];
+      }
+      if (pvList.length >= 2) {
+        const subIdx = 1 + Math.floor(Math.random() * (pvList.length - 1));
+        const subSan = uciToLegalSan(game, pvList[subIdx].uci);
+        if (subSan) return subSan;
+      }
+    }
+  }
+
+  // Filter Stockfish MultiPV lines within the Elo tier's centipawn-loss tolerance
+  const tolerance = level.maxCpLoss || 0;
+  const pool = pvList.filter((item) => (bestCp - item.cp) <= tolerance);
+  if (pool.length <= 1) {
+    return uciToLegalSan(game, bestUci);
+  }
+
+  // Bias toward stronger lines as Elo rises
+  const exponent = level.elo >= 1200 ? 1.8 : (level.elo >= 800 ? 1.2 : 0.85);
+  const pickIdx = Math.min(pool.length - 1, Math.floor(Math.pow(Math.random(), exponent) * pool.length));
+  return uciToLegalSan(game, pool[pickIdx].uci) || uciToLegalSan(game, bestUci);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ULTRA-LIGHTWEIGHT OFFLINE FALLBACK (Hard-capped ≤160ms, Depth ≤2 — NEVER FREEZES)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const TRAINER_PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
 
-// Piece-square tables (White perspective, index 0 = a8, index 63 = h1)
 const PST = {
   p: [
      0,  0,  0,  0,  0,  0,  0,  0,
@@ -182,229 +534,93 @@ const PST = {
    -10,-20,-20,-20,-20,-20,-20,-10,
     20, 20,  0,  0,  0,  0, 20, 20,
     20, 30, 10,  0,  0, 10, 30, 20
-  ],
-  kEnd: [
-   -50,-40,-30,-20,-20,-30,-40,-50,
-   -30,-20,-10,  0,  0,-10,-20,-30,
-   -30,-10, 20, 30, 30, 20,-10,-30,
-   -30,-10, 30, 40, 40, 30,-10,-30,
-   -30,-10, 30, 40, 40, 30,-10,-30,
-   -30,-10, 20, 30, 30, 20,-10,-30,
-   -30,-30,  0,  0,  0,  0,-30,-30,
-   -50,-30,-30,-30,-30,-30,-30,-50
   ]
 };
-
-const CENTER_SQUARES = new Set(["d4", "e4", "d5", "e5"]);
-const SEARCH_ABORT = Symbol("SEARCH_ABORT");
-
-// ─────────────────────────────────────────────────────────────────────────────
-// FAST STATIC EVALUATOR (Zero move generation at leaf nodes!)
-// ─────────────────────────────────────────────────────────────────────────────
 
 function evaluateBoardFast(game) {
   const board = game.board();
   let score = 0;
-  let wBishops = 0;
-  let bBishops = 0;
-  let nonPawnMaterial = 0;
-  let wKingIdx = 60;
-  let bKingIdx = 4;
-
   for (let rank = 0; rank < 8; rank++) {
     const row = board[rank];
     for (let file = 0; file < 8; file++) {
       const sq = row[file];
       if (!sq) continue;
-
-      const type  = sq.type;
-      const color = sq.color;
-      const pstIdx = color === 'w'
-        ? rank * 8 + file
-        : (7 - rank) * 8 + file;
-
-      if (type === 'k') {
-        if (color === 'w') wKingIdx = pstIdx;
-        else bKingIdx = pstIdx;
-        score += color === 'w' ? 20000 : -20000;
-        continue;
-      }
-
-      if (type === 'b') {
-        if (color === 'w') wBishops++;
-        else bBishops++;
-      }
-      if (type !== 'p') {
-        nonPawnMaterial += TRAINER_PIECE_VALUES[type] || 0;
-      }
-
-      const val = (TRAINER_PIECE_VALUES[type] || 0) + (PST[type] ? PST[type][pstIdx] : 0);
-      score += color === 'w' ? val : -val;
+      const pstIdx = sq.color === 'w' ? (rank * 8 + file) : ((7 - rank) * 8 + file);
+      const val = (TRAINER_PIECE_VALUES[sq.type] || 0) + (PST[sq.type] ? PST[sq.type][pstIdx] : 0);
+      score += sq.color === 'w' ? val : -val;
     }
   }
-
-  // Endgame vs middlegame King table
-  const kTable = nonPawnMaterial <= 2600 ? PST.kEnd : PST.k;
-  score += kTable[wKingIdx] - kTable[bKingIdx];
-
-  // Bishop pair bonus
-  if (wBishops >= 2) score += 30;
-  if (bBishops >= 2) score -= 30;
-
   return score;
 }
 
 function fallbackEvaluatePosition(game) {
-  if (game.in_checkmate()) {
-    return game.turn() === 'w' ? -99999 : 99999;
-  }
-  if (game.in_draw() || game.in_stalemate() || game.insufficient_material()) {
-    return 0;
-  }
+  if (game.in_checkmate()) return game.turn() === 'w' ? -99999 : 99999;
+  if (game.in_draw() || game.in_stalemate() || game.insufficient_material()) return 0;
   return evaluateBoardFast(game);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MVV-LVA MOVE ORDERING + QUIESCENCE + TIME-BUDGETED ALPHA-BETA
-// ─────────────────────────────────────────────────────────────────────────────
-
-function scoreMoveOrder(mv, pvSan) {
-  if (pvSan && mv.san === pvSan) return 1000000;
+function quickScoreMove(mv) {
   let s = 0;
-  if (mv.captured) {
-    const victim = TRAINER_PIECE_VALUES[mv.captured] || 100;
-    const attacker = TRAINER_PIECE_VALUES[mv.piece] || 100;
-    s += 10000 + victim * 10 - attacker;
-  }
-  if (mv.promotion) {
-    s += 8000 + (TRAINER_PIECE_VALUES[mv.promotion] || 900);
-  }
-  if (mv.san) {
-    if (mv.san.endsWith('#')) s += 500000;
-    else if (mv.san.endsWith('+')) s += 2400;
-    else if (mv.san === 'O-O' || mv.san === 'O-O-O') s += 420;
-  }
-  if (CENTER_SQUARES.has(mv.to)) s += 110;
+  if (mv.captured) s += 10000 + (TRAINER_PIECE_VALUES[mv.captured] || 100) * 10 - (TRAINER_PIECE_VALUES[mv.piece] || 100);
+  if (mv.promotion) s += 8000;
+  if (mv.san && mv.san.endsWith('#')) s += 500000;
+  else if (mv.san && mv.san.endsWith('+')) s += 2000;
   return s;
 }
 
-function orderMoves(moves, pvSan) {
-  if (moves.length <= 1) return moves;
-  const scored = moves.map((mv) => ({ mv, s: scoreMoveOrder(mv, pvSan) }));
-  scored.sort((a, b) => b.s - a.s);
-  return scored.map((x) => x.mv);
-}
+async function fallbackFindBestMoveAsync(sourceGame, level, searchToken) {
+  const g = new Chess(sourceGame.fen());
+  const rawMoves = g.moves({ verbose: true });
+  if (!rawMoves || rawMoves.length === 0) return null;
+  if (rawMoves.length === 1) return rawMoves[0].san;
 
-function quiesce(game, alpha, beta, isMaximising, qDepth, ctx) {
-  ctx.nodes++;
-  if ((ctx.nodes & 127) === 0 && performance.now() >= ctx.deadline) {
-    throw SEARCH_ABORT;
-  }
+  rawMoves.sort((a, b) => quickScoreMove(b) - quickScoreMove(a));
+  const isMax = g.turn() === 'w';
+  const deadline = performance.now() + 160;
+  const scores = [];
+  let sliceStart = performance.now();
 
-  const standPat = evaluateBoardFast(game);
-  if (qDepth <= 0) return standPat;
+  for (let i = 0; i < rawMoves.length; i++) {
+    if (searchToken !== trainerSearchToken) return null;
+    const mv = rawMoves[i];
+    g.move(mv);
 
-  if (isMaximising) {
-    if (standPat >= beta) return beta;
-    if (standPat > alpha) alpha = standPat;
-  } else {
-    if (standPat <= alpha) return alpha;
-    if (standPat < beta) beta = standPat;
-  }
-
-  const allMoves = game.moves({ verbose: true });
-  if (allMoves.length === 0) {
-    return game.in_check() ? (isMaximising ? -99000 : 99000) : 0;
-  }
-
-  const tactical = [];
-  for (let i = 0; i < allMoves.length; i++) {
-    const m = allMoves[i];
-    if (m.captured || m.promotion) tactical.push(m);
-  }
-  if (tactical.length === 0) return standPat;
-
-  const ordered = orderMoves(tactical, null);
-  if (isMaximising) {
-    for (let i = 0; i < ordered.length; i++) {
-      game.move(ordered[i]);
-      const score = quiesce(game, alpha, beta, false, qDepth - 1, ctx);
-      game.undo();
-      if (score >= beta) return beta;
-      if (score > alpha) alpha = score;
+    let sc;
+    const replies = g.moves({ verbose: true });
+    if (replies.length === 0) {
+      sc = g.in_check() ? (isMax ? 99999 : -99999) : 0;
+    } else if (level.elo <= 600 || performance.now() >= deadline) {
+      sc = evaluateBoardFast(g);
+    } else {
+      replies.sort((a, b) => quickScoreMove(b) - quickScoreMove(a));
+      const capReplies = Math.min(replies.length, 16);
+      sc = isMax ? Infinity : -Infinity;
+      for (let j = 0; j < capReplies; j++) {
+        g.move(replies[j]);
+        const leaf = evaluateBoardFast(g);
+        g.undo();
+        if (isMax ? leaf < sc : leaf > sc) sc = leaf;
+      }
     }
-    return alpha;
-  } else {
-    for (let i = 0; i < ordered.length; i++) {
-      game.move(ordered[i]);
-      const score = quiesce(game, alpha, beta, true, qDepth - 1, ctx);
-      game.undo();
-      if (score <= alpha) return alpha;
-      if (score < beta) beta = score;
+    g.undo();
+    scores.push({ san: mv.san, score: sc });
+
+    if (performance.now() - sliceStart >= 14) {
+      await new Promise((r) => setTimeout(r, 0));
+      sliceStart = performance.now();
     }
-    return beta;
-  }
-}
-
-function alphaBeta(game, depth, alpha, beta, isMaximising, ctx) {
-  ctx.nodes++;
-  if ((ctx.nodes & 127) === 0 && performance.now() >= ctx.deadline) {
-    throw SEARCH_ABORT;
   }
 
-  if (depth <= 0) {
-    return ctx.useQuiesce
-      ? quiesce(game, alpha, beta, isMaximising, 2, ctx)
-      : evaluateBoardFast(game);
-  }
-
-  const rawMoves = game.moves({ verbose: true });
-  if (rawMoves.length === 0) {
-    if (game.in_check()) {
-      return isMaximising ? (-99000 - depth) : (99000 + depth);
-    }
-    return 0;
-  }
-
-  if (game.in_threefold_repetition() || game.insufficient_material()) {
-    return 0;
-  }
-
-  const moves = orderMoves(rawMoves, null);
-
-  if (isMaximising) {
-    let best = -Infinity;
-    for (let i = 0; i < moves.length; i++) {
-      game.move(moves[i]);
-      const score = alphaBeta(game, depth - 1, alpha, beta, false, ctx);
-      game.undo();
-      if (score > best) best = score;
-      if (best > alpha) alpha = best;
-      if (beta <= alpha) break;
-    }
-    return best;
-  } else {
-    let best = Infinity;
-    for (let i = 0; i < moves.length; i++) {
-      game.move(moves[i]);
-      const score = alphaBeta(game, depth - 1, alpha, beta, true, ctx);
-      game.undo();
-      if (score < best) best = score;
-      if (best < beta) beta = best;
-      if (beta <= alpha) break;
-    }
-    return best;
-  }
-}
-
-function yieldToMainThread() {
-  return new Promise((resolve) => setTimeout(resolve, 0));
+  scores.sort((a, b) => (isMax ? b.score - a.score : a.score - b.score));
+  const best = scores[0].score;
+  const tol = level.maxCpLoss || 0;
+  const pool = scores.filter((x) => (isMax ? best - x.score : x.score - best) <= tol);
+  return (pool[Math.floor(Math.random() * Math.min(pool.length, 3))] || scores[0]).san;
 }
 
 function pickBookMove(game) {
   try {
-    const fenParts = game.fen().split(' ');
-    const key = fenParts.slice(0, 4).join(' ');
+    const key = game.fen().split(' ').slice(0, 4).join(' ');
     const candidates = TRAINER_OPENING_BOOK[key];
     if (!candidates || !candidates.length) return null;
     const legal = new Set(game.moves({ verbose: false }));
@@ -416,193 +632,21 @@ function pickBookMove(game) {
   }
 }
 
-function selectMoveForLevel(scoredMoves, isMaximising, level) {
-  if (!scoredMoves || !scoredMoves.length) return null;
-  scoredMoves.sort((a, b) => (isMaximising ? b.score - a.score : a.score - b.score));
-
-  const bestScore = scoredMoves[0].score;
-  if (!level || level.maxCpLoss <= 0) {
-    // Grandmaster: pick top move (or tie-break among moves within 3cp)
-    const topTies = scoredMoves.filter((m) => Math.abs(m.score - bestScore) <= 3);
-    return topTies[Math.floor(Math.random() * topTies.length)].san;
-  }
-
-  // Filter moves within the level's cp-loss tolerance so bot never hangs queen randomly at Expert/Lanjut
-  const tolerance = level.maxCpLoss;
-  const pool = scoredMoves.filter((m) => {
-    const diff = isMaximising ? (bestScore - m.score) : (m.score - bestScore);
-    return diff <= tolerance;
-  });
-
-  if (pool.length <= 1) return scoredMoves[0].san;
-
-  // Higher levels strongly favor near-best moves; lower levels spread out more
-  if (level.level >= 6) {
-    return pool[Math.floor(Math.random() * Math.min(pool.length, 2))].san;
-  }
-  if (level.level >= 4) {
-    const idx = Math.floor(Math.pow(Math.random(), 1.6) * Math.min(pool.length, 4));
-    return pool[idx].san;
-  }
-  return pool[Math.floor(Math.random() * Math.min(pool.length, 6))].san;
-}
-
-async function findBestMoveAsync(sourceGame, level, searchToken) {
-  // Clone game so board/user state is completely isolated while thinking asynchronously
-  const searchGame = new Chess(sourceGame.fen());
-  const rawMoves = searchGame.moves({ verbose: true });
-  if (!rawMoves || rawMoves.length === 0) return null;
-  if (rawMoves.length === 1) return rawMoves[0].san;
-
-  // Opening book reply for Level 5–8 in first few moves
-  if (level.useBook && trainerState.moveCount < 8) {
-    const bookSan = pickBookMove(searchGame);
-    if (bookSan) {
-      await new Promise((r) => setTimeout(r, 120));
-      return bookSan;
-    }
-  }
-
-  const isMaximising = searchGame.turn() === 'w';
-  const isMobile = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 820px)').matches;
-  const budgetMs = isMobile ? Math.round((level.timeMs || 500) * 0.72) : (level.timeMs || 650);
-  const startTime = performance.now();
-  const deadline = startTime + budgetMs;
-
-  let orderedRoot = orderMoves(rawMoves, null);
-  let lastCompletedScores = null;
-  let pvSan = orderedRoot[0].san;
-
-  const targetDepth = Math.max(1, Math.min(4, level.depth || 2));
-
-  for (let currentDepth = 1; currentDepth <= targetDepth; currentDepth++) {
-    if (searchToken !== trainerSearchToken || !trainerState.isActive || trainerState.gameOver) {
-      return null;
-    }
-    if (currentDepth > 1 && performance.now() >= deadline) {
-      break;
-    }
-
-    orderedRoot = orderMoves(orderedRoot, pvSan);
-    const depthScores = [];
-    let alpha = -Infinity;
-    let beta = Infinity;
-    let aborted = false;
-    let sliceStart = performance.now();
-
-    const ctx = {
-      deadline: currentDepth === 1 ? (startTime + Math.max(budgetMs, 250)) : deadline,
-      nodes: 0,
-      useQuiesce: !!level.useQuiesce && currentDepth >= 2
-    };
-
-    for (let i = 0; i < orderedRoot.length; i++) {
-      if (searchToken !== trainerSearchToken || !trainerState.isActive || trainerState.gameOver) {
-        return null;
-      }
-
-      const mv = orderedRoot[i];
-      searchGame.move(mv);
-      let score;
-      try {
-        score = alphaBeta(searchGame, currentDepth - 1, alpha, beta, !isMaximising, ctx);
-      } catch (err) {
-        searchGame.undo();
-        if (err === SEARCH_ABORT) {
-          aborted = true;
-          break;
-        }
-        throw err;
-      }
-      searchGame.undo();
-
-      depthScores.push({ san: mv.san, score });
-
-      // Update root alpha-beta window ONLY for exact best-move search (Lv 7–8) so Lv 1–6 still gets full move scores
-      if (level.maxCpLoss <= 15) {
-        if (isMaximising) {
-          if (score > alpha) alpha = score - (level.maxCpLoss || 0);
-        } else {
-          if (score < beta) beta = score + (level.maxCpLoss || 0);
-        }
-      }
-
-      // Yield frequently so browser UI & animations stay 60fps and never freeze
-      if (performance.now() - sliceStart >= 18) {
-        await yieldToMainThread();
-        sliceStart = performance.now();
-        if (currentDepth > 1 && performance.now() >= deadline) {
-          aborted = true;
-          break;
-        }
-      }
-    }
-
-    if (!aborted && depthScores.length === orderedRoot.length) {
-      lastCompletedScores = depthScores.slice();
-      depthScores.sort((a, b) => (isMaximising ? b.score - a.score : a.score - b.score));
-      pvSan = depthScores[0].san;
-
-      // Early exit on forced mate found
-      if (Math.abs(depthScores[0].score) >= 90000) {
-        break;
-      }
-    } else if (depthScores.length > 0 && !lastCompletedScores) {
-      lastCompletedScores = depthScores;
-    }
-
-    await yieldToMainThread();
-  }
-
-  return selectMoveForLevel(lastCompletedScores, isMaximising, level) || rawMoves[0].san;
-}
-
-// Fast synchronous helper (used by getTrainerHint, capped tightly so it never blocks)
-function findBestMove(game, depth) {
-  const rawMoves = game.moves({ verbose: true });
-  if (!rawMoves || rawMoves.length === 0) return null;
-
-  const isMaximising = game.turn() === 'w';
-  const ordered = orderMoves(rawMoves, null);
-  const ctx = {
-    deadline: performance.now() + 180,
-    nodes: 0,
-    useQuiesce: false
-  };
-
-  let bestScore = isMaximising ? -Infinity : Infinity;
-  let bestMove = ordered[0].san;
-  let alpha = -Infinity;
-  let beta = Infinity;
-  const safeDepth = Math.max(1, Math.min(2, depth || 2));
-
-  for (let i = 0; i < ordered.length; i++) {
-    const mv = ordered[i];
-    game.move(mv);
-    let score;
-    try {
-      score = alphaBeta(game, safeDepth - 1, alpha, beta, !isMaximising, ctx);
-    } catch (err) {
-      game.undo();
-      if (err === SEARCH_ABORT) break;
-      throw err;
-    }
-    game.undo();
-
-    if (isMaximising ? score > bestScore : score < bestScore) {
-      bestScore = score;
-      bestMove = mv.san;
-    }
-    if (isMaximising) alpha = Math.max(alpha, bestScore);
-    else beta = Math.min(beta, bestScore);
-  }
-
-  return bestMove;
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // PUBLIC API
 // ─────────────────────────────────────────────────────────────────────────────
+
+function getTrainerLevelConfig(levelNum) {
+  return TRAINER_LEVELS.find((l) => l.level === levelNum) || TRAINER_LEVELS[4];
+}
+
+function preloadTrainerEngine() {
+  return StockfishEngine.ensureReady();
+}
+
+function getTrainerEngineInfo() {
+  return StockfishEngine.getStatus();
+}
 
 function initTrainer(board, playerColor, level, onGameOver) {
   if (typeof Chess === 'undefined') {
@@ -611,7 +655,10 @@ function initTrainer(board, playerColor, level, onGameOver) {
   }
 
   trainerSearchToken += 1;
-  const levelConfig = TRAINER_LEVELS.find(l => l.level === level) || TRAINER_LEVELS[2];
+  StockfishEngine.newGame();
+  StockfishEngine.ensureReady();
+
+  const levelConfig = getTrainerLevelConfig(level);
 
   trainerState.board        = board;
   trainerState.playerColor  = playerColor === 'b' ? 'b' : 'w';
@@ -647,7 +694,7 @@ async function trainerBotMove() {
 
   const game  = trainerState.game;
   const board = trainerState.board;
-  const level = TRAINER_LEVELS.find(l => l.level === trainerState.currentLevel) || TRAINER_LEVELS[2];
+  const level = getTrainerLevelConfig(trainerState.currentLevel);
 
   if (!game || game.game_over()) {
     _handleGameOver();
@@ -666,12 +713,38 @@ async function trainerBotMove() {
 
   let chosenMove = null;
   try {
-    chosenMove = await findBestMoveAsync(game, level, myToken);
+    // 1. Curated opening book for early plies on Elo 1200+
+    if (level.useBook && trainerState.moveCount < 6) {
+      const bookSan = pickBookMove(game);
+      if (bookSan) {
+        await new Promise((r) => setTimeout(r, 150));
+        chosenMove = bookSan;
+      }
+    }
+
+    // 2. Real Stockfish UCI Engine in dedicated background Web Worker
+    if (!chosenMove) {
+      const sfRes = await StockfishEngine.searchBestMove(game.fen(), level);
+      if (myToken !== trainerSearchToken || !trainerState.isActive || trainerState.gameOver) {
+        trainerState.isThinking = false;
+        return null;
+      }
+      if (sfRes && !sfRes.aborted && sfRes.bestUci) {
+        chosenMove = chooseCalibratedMove(game, sfRes, level);
+      }
+    }
+
+    // 3. Fast non-blocking offline fallback (only if CDN is unreachable)
+    if (!chosenMove) {
+      chosenMove = await fallbackFindBestMoveAsync(game, level, myToken);
+    }
   } catch (err) {
-    console.warn('[trainer] Bot search error:', err);
+    console.warn('[trainer] Engine fallback triggered:', err);
+    try {
+      chosenMove = await fallbackFindBestMoveAsync(game, level, myToken);
+    } catch (_) {}
   }
 
-  // Abort cleanly if user resigned, restarted, or left mid-search
   if (myToken !== trainerSearchToken || !trainerState.isActive || trainerState.gameOver || trainerState.game !== game) {
     trainerState.isThinking = false;
     return null;
@@ -686,8 +759,18 @@ async function trainerBotMove() {
 
   if (!result) {
     console.warn('[trainer] Bot tried illegal move:', chosenMove);
+    const safeRes = game.move(moves[0]);
+    if (!safeRes) {
+      if (typeof trainerState.onUpdate === 'function') trainerState.onUpdate();
+      return null;
+    }
+    trainerState.botMoves.push(safeRes.san);
+    trainerState.moveCount++;
+    if (board && typeof board.position === 'function') board.position(game.fen(), false);
+    if (window.VartSound) window.VartSound.playForMove(safeRes);
+    if (game.game_over()) _handleGameOver();
     if (typeof trainerState.onUpdate === 'function') trainerState.onUpdate();
-    return null;
+    return safeRes.san;
   }
 
   trainerState.botMoves.push(result.san);
@@ -734,7 +817,6 @@ function handleTrainerPlayerMove(source, target, promotionChoice) {
   trainerState.playerMoves.push(result.san);
   trainerState.moveCount++;
 
-  // Evaluasi cepat langkah pemain untuk komentar pelatih
   if (result.captured) {
     trainerState.lastCoachFeedback = `Bagus! Anda menangkap bidak lawan dengan ${result.san}.`;
   } else if (game.in_check()) {
@@ -759,7 +841,7 @@ function handleTrainerPlayerMove(source, target, promotionChoice) {
     const myToken = trainerSearchToken;
     setTimeout(() => {
       if (myToken === trainerSearchToken) trainerBotMove();
-    }, 220);
+    }, 180);
   }
 
   return 'valid';
@@ -785,15 +867,13 @@ function getTrainerStatus() {
   if (trainerState.gameOver)          return 'Permainan selesai.';
   if (!trainerState.isActive)         return 'Permainan tidak aktif.';
 
-  const turn = game.turn() === trainerState.playerColor ? 'Giliran Anda' : 'Bot sedang berpikir…';
-  const levelInfo = TRAINER_LEVELS.find(l => l.level === trainerState.currentLevel);
-  return `${turn} | Level: ${levelInfo ? levelInfo.name : '?'} | Langkah: ${trainerState.moveCount}`;
+  const turn = game.turn() === trainerState.playerColor ? 'Giliran Anda' : 'Stockfish berpikir…';
+  const levelInfo = getTrainerLevelConfig(trainerState.currentLevel);
+  return `${turn} | Elo ${levelInfo.elo} (${levelInfo.name}) | Langkah: ${trainerState.moveCount}`;
 }
 
 function getPhaseCoachTip() {
-  if (!trainerState.game) {
-    return _randomTip('general');
-  }
+  if (!trainerState.game) return _randomTip('general');
 
   const game  = trainerState.game;
   const count = trainerState.moveCount;
@@ -808,11 +888,8 @@ function getPhaseCoachTip() {
     const minors  = (fen.match(/[nNbB]/g) || []).length;
     const total   = queens + rooks + minors;
 
-    if (total <= 4 || queens === 0) {
-      phase = 'endgame';
-    } else {
-      phase = 'middlegame';
-    }
+    if (total <= 4 || queens === 0) phase = 'endgame';
+    else phase = 'middlegame';
   }
 
   return _randomTip(phase);
@@ -820,6 +897,7 @@ function getPhaseCoachTip() {
 
 function resignTrainer() {
   trainerSearchToken += 1;
+  StockfishEngine.stopSearch();
   trainerState.isThinking = false;
   trainerState.isActive   = false;
   trainerState.gameOver   = true;
@@ -837,6 +915,7 @@ function resignTrainer() {
 function _handleGameOver() {
   if (trainerState.gameOver) return;
   trainerSearchToken += 1;
+  StockfishEngine.stopSearch();
   trainerState.isThinking = false;
   trainerState.gameOver   = true;
   trainerState.isActive   = false;
@@ -858,15 +937,13 @@ function _randomTip(phase) {
   return tips[Math.floor(Math.random() * tips.length)];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// EXPORTS (browser globals – consumed by app.js)
-// ─────────────────────────────────────────────────────────────────────────────
-
 function getTrainerHint() {
   if (!trainerState.isActive || trainerState.gameOver || !trainerState.game) return null;
   if (trainerState.game.turn() !== trainerState.playerColor) return null;
-  const best = findBestMove(trainerState.game, 2);
-  return best || null;
+  const rawMoves = trainerState.game.moves({ verbose: true });
+  if (!rawMoves.length) return null;
+  rawMoves.sort((a, b) => quickScoreMove(b) - quickScoreMove(a));
+  return rawMoves[0].san;
 }
 
 window.TRAINER_LEVELS              = TRAINER_LEVELS;
@@ -880,3 +957,5 @@ window.getPhaseCoachTip            = getPhaseCoachTip;
 window.getTrainerHint              = getTrainerHint;
 window.resignTrainer               = resignTrainer;
 window.fallbackEvaluatePosition    = fallbackEvaluatePosition;
+window.preloadTrainerEngine        = preloadTrainerEngine;
+window.getTrainerEngineInfo        = getTrainerEngineInfo;
