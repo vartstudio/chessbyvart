@@ -1191,6 +1191,7 @@ SETTINGS MODAL
       <button type="button" class="settings-tab-btn active" data-settings-tab="board">Papan</button>
       <button type="button" class="settings-tab-btn" data-settings-tab="pieces">Bidak</button>
       <button type="button" class="settings-tab-btn" data-settings-tab="display">Latar Belakang</button>
+      <button type="button" class="settings-tab-btn" data-settings-tab="voice">Suara</button>
     </div>
 
     <div class="settings-split-body">
@@ -1250,6 +1251,27 @@ SETTINGS MODAL
             <label class="display-theme-option"><input type="radio" name="display-theme" value="theme-room" /><div class="display-preview display-room"></div><span>Ruang Permainan</span></label>
             <label class="display-theme-option"><input type="radio" name="display-theme" value="theme-classic" /><div class="display-preview display-classic"></div><span>Klasik</span></label>
             <label class="display-theme-option"><input type="radio" name="display-theme" value="theme-light" /><div class="display-preview display-light"></div><span>Terang</span></label>
+          </div>
+        </div>
+
+        <!-- Tab 4: ElevenLabs Narator (Eleven v4 - Senandika) -->
+        <div class="settings-tab-pane hidden" id="settings-pane-voice">
+          <div class="voice-settings-panel">
+            <div class="voice-preset-badge">
+              <strong>ElevenLabs v4</strong> &bull; Suara <strong>Senandika</strong> &bull; Stabilitas 80% &bull; Similaritas 60% &bull; Clone 0%
+            </div>
+            <label class="voice-field">
+              <span>ElevenLabs API Key (tersimpan lokal di perangkat ini)</span>
+              <input type="password" id="elevenlabs-api-key" class="voice-input" placeholder="sk_..." autocomplete="off" />
+            </label>
+            <label class="voice-field">
+              <span>Voice ID (Default: Senandika)</span>
+              <input type="text" id="elevenlabs-voice-id" class="voice-input" value="eESTQeTcGUli0jYysKtx" autocomplete="off" />
+            </label>
+            <div class="voice-test-row">
+              <button type="button" class="btn-secondary" id="elevenlabs-test-btn">&#128266; Tes Suara Senandika</button>
+              <span id="elevenlabs-test-status" class="voice-test-status"></span>
+            </div>
           </div>
         </div>
 
