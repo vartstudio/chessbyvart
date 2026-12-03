@@ -1757,6 +1757,9 @@
       updateTrainerCoachUI();
     });
     if (window.trainerState) {
+      window.trainerState.onUpdate = () => {
+        updateTrainerCoachUI();
+      };
       window.trainerState.onGameOver = (result) => {
         updateTrainerCoachUI();
         setTimeout(() => showTrainerGameOverModal(result), 260);
@@ -2322,6 +2325,15 @@
     document.querySelectorAll("[name='display-theme']").forEach((r) => {
       r.checked = r.value === settings.displayTheme;
     });
+    if (window.VartSound && typeof window.VartSound.getElevenLabsConfig === "function") {
+      const elCfg = window.VartSound.getElevenLabsConfig();
+      const keyInput = document.getElementById("elevenlabs-api-key");
+      const voiceInput = document.getElementById("elevenlabs-voice-id");
+      const statusEl = document.getElementById("elevenlabs-test-status");
+      if (keyInput) keyInput.value = elCfg.apiKey || "";
+      if (voiceInput) voiceInput.value = elCfg.voiceId || "eESTQeTcGUli0jYysKtx";
+      if (statusEl) statusEl.textContent = elCfg.apiKey ? "API Key aktif (Eleven v4)" : "";
+    }
     renderSettingsPreview(settings);
     document.getElementById("settings-modal")?.classList.remove("hidden");
   }
@@ -2330,6 +2342,14 @@
     if (save) {
       settings = { ...tempSettings };
       saveSettings();
+      if (window.VartSound && typeof window.VartSound.setElevenLabsConfig === "function") {
+        const keyInput = document.getElementById("elevenlabs-api-key");
+        const voiceInput = document.getElementById("elevenlabs-voice-id");
+        window.VartSound.setElevenLabsConfig({
+          apiKey: keyInput ? keyInput.value : "",
+          voiceId: voiceInput ? voiceInput.value : "eESTQeTcGUli0jYysKtx"
+        });
+      }
       applySettings();
     } else {
       applySettings();
@@ -2880,10 +2900,35 @@
         document.querySelectorAll(".settings-tab-btn").forEach((b) => b.classList.remove("active"));
         tabBtn.classList.add("active");
         const target = tabBtn.dataset.settingsTab;
-        ["board", "pieces", "display"].forEach((k) => {
+        ["board", "pieces", "display", "voice"].forEach((k) => {
           document.getElementById(`settings-pane-${k}`)?.classList.toggle("hidden", k !== target);
         });
       });
+    });
+
+    document.getElementById("elevenlabs-test-btn")?.addEventListener("click", () => {
+      const keyInput = document.getElementById("elevenlabs-api-key");
+      const voiceInput = document.getElementById("elevenlabs-voice-id");
+      const statusEl = document.getElementById("elevenlabs-test-status");
+      if (!window.VartSound || typeof window.VartSound.setElevenLabsConfig !== "function") return;
+      const saved = window.VartSound.setElevenLabsConfig({
+        apiKey: keyInput ? keyInput.value : "",
+        voiceId: voiceInput ? voiceInput.value : "eESTQeTcGUli0jYysKtx"
+      });
+      const sample = "Mulailah dengan menguasai pusat papan, e4 atau d4 untuk Putih, e5 atau d5 untuk Hitam.";
+      if (statusEl) statusEl.textContent = saved.apiKey ? "Menghubungkan Eleven v4 (Senandika)..." : "Memutar klip audio...";
+      window.VartSound.speakNarration(
+        sample,
+        null,
+        null,
+        {
+          clipId: saved.apiKey ? null : "opening_01",
+          forceLive: !!saved.apiKey,
+          onStatus: (_kind, msg) => {
+            if (statusEl) statusEl.textContent = msg;
+          }
+        }
+      );
     });
 
     // Review Summary <-> Steps & Quick Buttons
@@ -3066,7 +3111,7 @@
     // Interaksi Pelatih Kucing (klik kucing, tips, cek ancaman, saran langkah)
     const catAvatar = document.getElementById("cat-coach-avatar");
     const catNotes = document.getElementById("coach-notes");
-    const purrCat = (msg, mood = "celebrate", pill = "Meow! 🐾") => {
+    const purrCat = (msg, mood = "celebrate", pill = "Meow! 🐾", speakText = "", speakOpts = null) => {
       if (catAvatar) {
         catAvatar.classList.remove("cat-purr");
         void catAvatar.offsetWidth;
@@ -3077,38 +3122,51 @@
       if (catNotes && msg) {
         catNotes.innerHTML = `<p>${msg}</p>`;
       }
+      if (speakText && window.VartSound && typeof window.VartSound.speakNarration === "function") {
+        window.VartSound.speakNarration(
+          speakText,
+          () => catAvatar?.classList.add("cat-talking"),
+          () => catAvatar?.classList.remove("cat-talking"),
+          speakOpts || undefined
+        );
+      }
     };
 
     catAvatar?.addEventListener("click", () => {
       const tip = typeof window.getPhaseCoachTip === "function"
         ? window.getPhaseCoachTip()
         : "Meow! Kuasai petak pusat dan lindungi Rajamu dengan rokade!";
-      purrCat(`<strong>Meow! 🐾</strong> ${tip}`, "celebrate", "Semangat!");
+      purrCat(`<strong>Meow! 🐾</strong> ${tip}`, "celebrate", "Semangat!", tip);
     });
 
     document.getElementById("cat-btn-tip")?.addEventListener("click", () => {
       const tip = typeof window.getPhaseCoachTip === "function"
         ? window.getPhaseCoachTip()
         : "Kembangkan kuda dan gajah lebih awal sebelum menyerang!";
-      purrCat(`<strong>Tips Kucing:</strong> ${tip}`, "idle", "Tips 🐾");
+      purrCat(`<strong>Tips Kucing:</strong> ${tip}`, "idle", "Tips 🐾", tip);
     });
 
     document.getElementById("cat-btn-threat")?.addEventListener("click", () => {
       const g = window.trainerState && window.trainerState.game;
       if (!g) {
-        purrCat("Meow! Klik <strong>Mulai</strong> dulu supaya aku bisa memindai ancaman di papan.", "idle", "Siap");
+        const msg = "Klik Mulai dulu supaya aku bisa memindai ancaman di papan.";
+        purrCat("Meow! Klik <strong>Mulai</strong> dulu supaya aku bisa memindai ancaman di papan.", "idle", "Siap", msg);
         return;
       }
       const hist = g.history({ verbose: true });
       const last = hist.length ? hist[hist.length - 1] : null;
       if (g.in_check()) {
-        purrCat("<strong>Awas Skak!</strong> Rajamu sedang terancam — segera lindungi, blokir, atau pindahkan Raja!", "alert", "Bahaya!");
+        const msg = "Awas Skak! Rajamu sedang terancam, segera lindungi, blokir, atau pindahkan Raja!";
+        purrCat("<strong>Awas Skak!</strong> Rajamu sedang terancam — segera lindungi, blokir, atau pindahkan Raja!", "alert", "Bahaya!", msg);
       } else if (last && last.captured) {
-        purrCat(`<strong>Waspada!</strong> Lawan baru saja memakan di <strong>${last.to}</strong> (${last.san}). Periksa apakah ada bidak lain yang menggantung!`, "alert", "Waspada");
+        const msg = `Waspada! Lawan baru saja memakan di ${last.to}. Periksa apakah ada bidak lain yang menggantung!`;
+        purrCat(`<strong>Waspada!</strong> Lawan baru saja memakan di <strong>${last.to}</strong> (${last.san}). Periksa apakah ada bidak lain yang menggantung!`, "alert", "Waspada", msg, { fallbackClipId: "threat_capture" });
       } else if (last) {
-        purrCat(`Langkah terakhir <strong>${last.san}</strong> (dari <strong>${last.from}</strong> ke <strong>${last.to}</strong>). Perhatikan jalur baru yang terbuka!`, "thinking", "Pantau");
+        const msg = `Langkah terakhir dari ${last.from} ke ${last.to}. Perhatikan jalur baru yang terbuka!`;
+        purrCat(`Langkah terakhir <strong>${last.san}</strong> (dari <strong>${last.from}</strong> ke <strong>${last.to}</strong>). Perhatikan jalur baru yang terbuka!`, "thinking", "Pantau", msg, { fallbackClipId: "threat_move" });
       } else {
-        purrCat("Papan masih aman — fokus rebut pusat dan aktifkan perwira ringan!", "idle", "Aman");
+        const msg = "Papan masih aman, fokus rebut pusat dan aktifkan perwira ringan!";
+        purrCat("Papan masih aman — fokus rebut pusat dan aktifkan perwira ringan!", "idle", "Aman", msg);
       }
     });
 
